@@ -1,17 +1,48 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFrameworks>net10.0;net10.0-windows</TargetFrameworks>
     <Nullable>enable</Nullable>
-    <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>1.1.0</Version>
-    <AssemblyVersion>1.1.0</AssemblyVersion>
-    <FileVersion>1.1.0</FileVersion>
+    <Version>1.2.0</Version>
+    <AssemblyVersion>1.2.0</AssemblyVersion>
+    <FileVersion>1.2.0</FileVersion>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <Product>RADIOTEDU Stream Audio Server</Product>
     <Company>RadioTEDU</Company>
   </PropertyGroup>
+
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <OutputType>Exe</OutputType>
+    <UseWindowsForms>false</UseWindowsForms>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <DefineConstants>$(DefineConstants);WINDOWS_FORMS</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.0" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <Compile Remove="Forms/**" />
+    <Compile Remove="Controls/**" />
+    <Compile Remove="Services/ThemeService.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\rust\securityhelper-rs\cs\SecurityhelperRs.cs" Link="Rust\SecurityhelperRs.cs" />
+    <Compile Include="..\rust\streammonitorservice-rs\cs\StreammonitorserviceRs.cs" Link="Rust\StreammonitorserviceRs.cs" />
+    <None Include="..\rust\securityhelper-rs\cs\libsecurityhelper_rs.dylib" Condition="Exists('..\rust\securityhelper-rs\cs\libsecurityhelper_rs.dylib')" CopyToOutputDirectory="PreserveNewest" Link="libsecurityhelper_rs.dylib" />
+    <None Include="..\rust\securityhelper-rs\cs\libsecurityhelper_rs.so" Condition="Exists('..\rust\securityhelper-rs\cs\libsecurityhelper_rs.so')" CopyToOutputDirectory="PreserveNewest" Link="libsecurityhelper_rs.so" />
+    <None Include="..\rust\securityhelper-rs\cs\securityhelper_rs.dll" Condition="Exists('..\rust\securityhelper-rs\cs\securityhelper_rs.dll')" CopyToOutputDirectory="PreserveNewest" Link="securityhelper_rs.dll" />
+    <None Include="..\rust\streammonitorservice-rs\cs\libstreammonitorservice_rs.dylib" Condition="Exists('..\rust\streammonitorservice-rs\cs\libstreammonitorservice_rs.dylib')" CopyToOutputDirectory="PreserveNewest" Link="libstreammonitorservice_rs.dylib" />
+    <None Include="..\rust\streammonitorservice-rs\cs\libstreammonitorservice_rs.so" Condition="Exists('..\rust\streammonitorservice-rs\cs\libstreammonitorservice_rs.so')" CopyToOutputDirectory="PreserveNewest" Link="libstreammonitorservice_rs.so" />
+    <None Include="..\rust\streammonitorservice-rs\cs\streammonitorservice_rs.dll" Condition="Exists('..\rust\streammonitorservice-rs\cs\streammonitorservice_rs.dll')" CopyToOutputDirectory="PreserveNewest" Link="streammonitorservice_rs.dll" />
+  </ItemGroup>
 
 </Project>

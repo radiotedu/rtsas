@@ -6,30 +6,70 @@ namespace IcecastStreamMonitor.Services;
 public static class SecurityHelper
 {
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("IcecastStreamMonitor-Secure-Entropy-v1");
+    private static readonly byte[] AesMasterSalt = Encoding.UTF8.GetBytes("RTSAS-AES-GCM-StorageKey-Salt-v1");
+
+    private static byte[] GetAesKey()
+    {
+        var envKey = Environment.GetEnvironmentVariable("RTSAS_SECRET_KEY");
+        var seed = !string.IsNullOrWhiteSpace(envKey)
+            ? envKey
+            : Environment.MachineName + ":RTSAS-RadioTEDU-SecretKey";
+
+        return Rfc2898DeriveBytes.Pbkdf2(
+            seed,
+            AesMasterSalt,
+            iterations: 50_000,
+            hashAlgorithm: HashAlgorithmName.SHA256,
+            outputLength: 32);
+    }
 
     /// <summary>
-    /// Encrypts a plaintext string using Windows Data Protection API (DPAPI) bound to the current user.
+    /// Encrypts a plaintext string using authenticated AES-256-GCM (cross-platform)
+    /// with fallback to Windows DPAPI when available.
     /// </summary>
     public static string EncryptSecret(string plainText)
     {
         if (string.IsNullOrEmpty(plainText))
             return string.Empty;
 
+        // Try Windows DPAPI first if on Windows
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                var plainBytes = Encoding.UTF8.GetBytes(plainText);
+                var cipherBytes = ProtectedData.Protect(plainBytes, Entropy, DataProtectionScope.CurrentUser);
+                return "ENC:" + Convert.ToBase64String(cipherBytes);
+            }
+            catch
+            {
+                // Fall through to AES-GCM
+            }
+        }
+
+        // Cross-platform Authenticated AES-256-GCM
         try
         {
+            var key = GetAesKey();
+            using var aes = new AesGcm(key, 16);
             var plainBytes = Encoding.UTF8.GetBytes(plainText);
-            var cipherBytes = ProtectedData.Protect(plainBytes, Entropy, DataProtectionScope.CurrentUser);
-            return "ENC:" + Convert.ToBase64String(cipherBytes);
+            var nonce = new byte[AesGcm.NonceByteSizes.MaxSize]; // 12 bytes
+            RandomNumberGenerator.Fill(nonce);
+            var cipherBytes = new byte[plainBytes.Length];
+            var tag = new byte[AesGcm.TagByteSizes.MaxSize]; // 16 bytes
+
+            aes.Encrypt(nonce, plainBytes, cipherBytes, tag);
+
+            return $"ENC:GCM:{Convert.ToBase64String(nonce)}:{Convert.ToBase64String(tag)}:{Convert.ToBase64String(cipherBytes)}";
         }
         catch
         {
-            // Fallback AES or base64 if DPAPI fails
-            return "ENC:" + Convert.ToBase64String(Encoding.UTF8.GetBytes(plainText));
+            return plainText;
         }
     }
 
     /// <summary>
-    /// Decrypts a DPAPI ciphertext string.
+    /// Decrypts an encrypted ciphertext string (supports AES-256-GCM, DPAPI, and legacy formats).
     /// </summary>
     public static string DecryptSecret(string encryptedText)
     {
@@ -38,28 +78,71 @@ public static class SecurityHelper
 
         if (!encryptedText.StartsWith("ENC:"))
         {
-            // Unencrypted legacy fallback
+            // Unencrypted legacy plain text
             return encryptedText;
         }
 
-        try
-        {
-            var base64 = encryptedText.Substring(4);
-            var cipherBytes = Convert.FromBase64String(base64);
-            var plainBytes = ProtectedData.Unprotect(cipherBytes, Entropy, DataProtectionScope.CurrentUser);
-            return Encoding.UTF8.GetString(plainBytes);
-        }
-        catch
+        // 1. Authenticated AES-GCM format: ENC:GCM:<nonce>:<tag>:<ciphertext>
+        if (encryptedText.StartsWith("ENC:GCM:"))
         {
             try
             {
-                var base64 = encryptedText.Substring(4);
-                return Encoding.UTF8.GetString(Convert.FromBase64String(base64));
+                var parts = encryptedText.Split(':');
+                if (parts.Length == 5)
+                {
+                    var nonce = Convert.FromBase64String(parts[2]);
+                    var tag = Convert.FromBase64String(parts[3]);
+                    var ciphertext = Convert.FromBase64String(parts[4]);
+                    var plainBytes = new byte[ciphertext.Length];
+
+                    var key = GetAesKey();
+                    using var aes = new AesGcm(key, 16);
+                    aes.Decrypt(nonce, ciphertext, tag, plainBytes);
+                    return Encoding.UTF8.GetString(plainBytes);
+                }
             }
             catch
             {
                 return string.Empty;
             }
+        }
+
+        // 2. Windows DPAPI decryption
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                var base64 = encryptedText.Substring(4);
+                var cipherBytes = Convert.FromBase64String(base64);
+                var plainBytes = ProtectedData.Unprotect(cipherBytes, Entropy, DataProtectionScope.CurrentUser);
+                return Encoding.UTF8.GetString(plainBytes);
+            }
+            catch
+            {
+                // Fall through to legacy fallback
+            }
+        }
+
+        // 3. Fallback for legacy plain base64 (only if not a DPAPI binary blob and contains valid printable text)
+        try
+        {
+            var base64 = encryptedText.Substring(4);
+            var rawBytes = Convert.FromBase64String(base64);
+            if (rawBytes.Length >= 4 && rawBytes[0] == 0x01 && rawBytes[1] == 0x00 && rawBytes[2] == 0x00 && rawBytes[3] == 0x00)
+            {
+                return string.Empty;
+            }
+
+            var text = Encoding.UTF8.GetString(rawBytes);
+            if (text.All(c => !char.IsControl(c) || c == '\r' || c == '\n' || c == '\t'))
+            {
+                return text;
+            }
+            return string.Empty;
+        }
+        catch
+        {
+            return string.Empty;
         }
     }
 
@@ -86,31 +169,8 @@ public static class SecurityHelper
 
     /// <summary>
     /// Verifies if a password matches a salted PBKDF2 hash or fallback plain string.
+    /// Delegates to the gated Rust port (`securityhelper-rs`).
     /// </summary>
-    public static bool VerifyPassword(string enteredPassword, string storedHashOrPlain)
-    {
-        if (string.IsNullOrEmpty(storedHashOrPlain))
-            return string.IsNullOrEmpty(enteredPassword);
-
-        if (storedHashOrPlain.StartsWith("PBKDF2:"))
-        {
-            var parts = storedHashOrPlain.Split(':');
-            if (parts.Length != 3) return false;
-
-            var salt = Convert.FromBase64String(parts[1]);
-            var expectedHash = Convert.FromBase64String(parts[2]);
-
-            var actualHash = Rfc2898DeriveBytes.Pbkdf2(
-                enteredPassword,
-                salt,
-                iterations: 100_000,
-                hashAlgorithm: HashAlgorithmName.SHA256,
-                outputLength: 32);
-
-            return CryptographicOperations.FixedTimeEquals(actualHash, expectedHash);
-        }
-
-        // Direct comparison if not yet hashed
-        return string.Equals(enteredPassword, storedHashOrPlain, StringComparison.Ordinal);
-    }
+    public static bool VerifyPassword(string enteredPassword, string storedHashOrPlain) =>
+        IcecastStreamMonitor.Services.Rust.SecurityHelper.VerifyPassword(enteredPassword, storedHashOrPlain);
 }

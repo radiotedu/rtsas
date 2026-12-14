@@ -29,4 +29,11 @@ public class AppSettings
     public int WindowLeft { get; set; } = -1;
     public int WindowTop { get; set; } = -1;
     public bool IsMaximized { get; set; } = false;
+
+    // Advanced Broadcast Engine & Resilience Settings
+    public int ReconnectGracePeriodSeconds { get; set; } = 15;
+    public string WebhookUrl { get; set; } = string.Empty;
+    public bool DeadAirDetectionEnabled { get; set; } = true;
+    public int DeadAirTimeoutSeconds { get; set; } = 20;
+    public int MaxFailedLoginAttempts { get; set; } = 5;
 }

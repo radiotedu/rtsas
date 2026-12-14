@@ -73,11 +73,14 @@ graph TB
 
 ### 📡 1. Standalone Broadcast & Ingest Engine (TinyIce / Icecast Alternative)
 - **DJ Ingest Support**: Native support for `SOURCE /mount HTTP/1.0` and `PUT /mount HTTP/1.1` protocols from standard DJ software (**Butt, Mixxx, VirtualDJ, OBS, Sam Broadcaster, Liquidsoap**).
-- **Per-Mount Password Authentication**: Authenticate DJ feeds against individual mountpoint passwords or global master source passwords.
+- **Asynchronous Decoupled Dispatcher**: Employs per-listener bounded `System.Threading.Channels` with non-blocking workers and slow-consumer isolation, ensuring slow mobile connections never degrade DJ ingest or other listeners.
+- **DJ Reconnect Grace Period & Silence Generator**: Seamlessly maintains listener connections with silent audio frames during DJ handoffs or transient drops, resuming audio once the DJ reconnects without dropping web players.
+- **Dead Air & Silence Detection**: Real-time silence monitoring automatically detects dead air and triggers alert webhooks and audit logs.
 - **Dynamic Audio Codec Support**: Transmits MP3, AAC, AAC+, Ogg Vorbis, Opus, and FLAC streams without transcoding latency.
-- **Audio Burst Buffers (64 KB)**: Newly connected listeners immediately receive audio burst chunks to eliminate initial playback silence or buffering delay.
+- **Audio Burst Buffers (256 KB)**: Newly connected listeners immediately receive audio burst chunks to eliminate initial playback silence or buffering delay.
 - **Dynamic ICY Metadata Injection**: Injects `StreamTitle='Artist - Song';` metadata frames at negotiated intervals (`icy-metaint = 8192`) for classic media players (VLC, Winamp, AIMP, Car Stereos).
-- **Icecast 2 API Compatibility**: Implements standard `/status-json.xsl`, `/admin/stats.xml`, and `/stats` endpoints for complete compatibility with web player widgets, radio directories, and automation scripts.
+- **Icecast 2 API & Prometheus Metrics**: Implements `/status-json.xsl`, `/admin/stats.xml`, `/stats`, and Prometheus `/metrics` for full compatibility with web widgets, radio bots, and Grafana.
+- **Embedded Web Dashboard**: Modern, responsive dark-mode HTML5 station overview served directly at `http://localhost:11154/`.
 
 ### 👥 2. Real-Time Connected Listener IP Inspection
 - **True Real IP Extraction**: Integrates seamlessly behind **Nginx** reverse proxies by parsing `X-Forwarded-For` and `X-Real-IP` headers from trusted proxies (`127.0.0.1`).
@@ -94,9 +97,10 @@ graph TB
 - **Granular Multi-User RBAC**: Define permissions (`CanViewStatus`, `CanViewLogs`, `CanViewListenerIps`, `CanRefreshStreams`, `CanManageChannels`, `CanViewAuditLogs`).
 
 ### 🔒 5. Enterprise Security & Encryption
-- All credentials stored in `config.json` are encrypted at rest using **Windows DPAPI (`ProtectedData.Protect`)**.
-- Master Admin passwords are cryptographically salted and hashed using **PBKDF2 SHA-256 (100,000 iterations)**.
-- **Per-Channel Security Verification**: Prompts for Master Admin authentication before editing or viewing channel passwords independently.
+- **Cross-Platform Authenticated Encryption**: Credentials in `config.json` are encrypted using authenticated **AES-256-GCM** with PBKDF2 key derivation and backward-compatible Windows DPAPI support.
+- **Brute-Force Rate Limiting**: Sliding window IP protection throttles repeated failed authentication attempts on DJ ingest and remote API logins.
+- **Master Admin Security**: Master Admin passwords are cryptographically salted and hashed using **PBKDF2 SHA-256 (100,000 iterations)**.
+- **Outbound Webhooks**: Dispatches non-blocking JSON event notifications (`source.connected`, `source.disconnected`, `track.changed`, `stream.deadair`, `listener.peak`) to external endpoints like Discord, Slack, or automation bots.
 
 ---
 
@@ -171,8 +175,8 @@ server {
 git clone https://github.com/radiotedu/rtsas.git
 cd rtsas
 
-# Run test suite (31 tests passed)
-dotnet test IcecastStreamMonitor.slnx
+# Run test suite (50 tests passed across cross-platform .NET 10)
+dotnet test IcecastStreamMonitor.Tests/IcecastStreamMonitor.Tests.csproj
 
 # Run RTSAS Server & Dashboard
 dotnet run --project IcecastStreamMonitor/IcecastStreamMonitor.csproj
@@ -215,7 +219,7 @@ rtsas/
 │   ├── Models/                       # Remote Models & RBAC Permissions
 │   └── Services/                     # RemoteApiClient (REST API Client)
 ├── IcecastStreamMonitor.Installer/   # Standalone Setup Installer Wizard
-├── IcecastStreamMonitor.Tests/       # xUnit Automated Unit & Integration Tests (31 Passed)
+├── IcecastStreamMonitor.Tests/       # xUnit Automated Unit & Integration Tests (50 Passed)
 ├── .github/workflows/               # GitHub Actions CI/CD Release Pipeline
 ├── ARCHITECTURE.md                  # Comprehensive Technical Architecture & Design Document
 ├── CONTRIBUTING.md                  # Contribution Guidelines & Code Standards

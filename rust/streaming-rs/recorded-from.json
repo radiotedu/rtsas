@@ -1,0 +1,47 @@
+{
+  "unit": "IcecastStreamMonitor/Services/Streaming/",
+  "files": 3,
+  "fingerprint": "900393a062bfcf2b",
+  "file_sha256": {
+    "IcecastStreamMonitor/Services/Streaming/AudioStreamServer.cs": "9a71e1b8eb5c1bfb527495fc2954bb822ff8a6e49af46acaf89b41a53dba50f4",
+    "IcecastStreamMonitor/Services/Streaming/IcyMetadataInjector.cs": "2ad49dee85ecfb1dd5e9e4d618fcff1fa00d1f1f8f063f00cdc2d504a84a8e7c",
+    "IcecastStreamMonitor/Services/Streaming/MountPointStream.cs": "e32e462bb2831306a71a15a548b9df2246596000201a049b3bf30e86bff6e525"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null,
+    "localtime": "Europe/Istanbul"
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": null,
+    "LC_MESSAGES": null,
+    "LANG": "en_NZ.UTF-8"
+  },
+  "cases": 248,
+  "cases_hash": "e667d16f474acf45",
+  "generated": 248,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "runtime": {
+    "program": "dotnet",
+    "version": "10.0.402"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "/Users/galipefegoktas/rtsas/rust/streaming-rs",
+      "--inputs",
+      "/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/streaming_inputs.jsonl"
+    ],
+    "cwd": "../../.."
+  }
+}

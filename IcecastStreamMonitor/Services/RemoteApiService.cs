@@ -19,6 +19,7 @@ public class RemoteApiService : IDisposable
     private HttpListener? _listener;
     private CancellationTokenSource? _cts;
     private readonly ConcurrentDictionary<string, (RemoteUser User, DateTime Expiry)> _sessions = new();
+    private readonly RateLimiterService _loginRateLimiter = new(maxAttempts: 5, windowSeconds: 60);
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -302,8 +303,40 @@ public class RemoteApiService : IDisposable
         }
     }
 
+    private string ResolveClientIp(HttpListenerRequest req)
+    {
+        var socketIp = req.RemoteEndPoint.Address.ToString();
+        var trusted = _settings.TrustedProxies;
+
+        if (trusted != null && (trusted.Contains(socketIp) || socketIp == "127.0.0.1" || socketIp == "::1"))
+        {
+            var xff = req.Headers["X-Forwarded-For"];
+            if (!string.IsNullOrWhiteSpace(xff))
+            {
+                var first = xff.Split(',')[0].Trim();
+                if (!string.IsNullOrEmpty(first)) return first;
+            }
+
+            var xrip = req.Headers["X-Real-IP"];
+            if (!string.IsNullOrWhiteSpace(xrip))
+            {
+                return xrip.Trim();
+            }
+        }
+
+        return socketIp;
+    }
+
     private async Task HandleLoginAsync(HttpListenerRequest req, HttpListenerResponse res)
     {
+        var clientIp = ResolveClientIp(req);
+
+        if (_loginRateLimiter.IsBlocked(clientIp))
+        {
+            await SendJsonAsync(res, new { error = "Too many failed login attempts. IP temporarily blocked for 60 seconds." }, 429);
+            return;
+        }
+
         using var reader = new StreamReader(req.InputStream, req.ContentEncoding);
         var body = await reader.ReadToEndAsync();
 
@@ -319,9 +352,12 @@ public class RemoteApiService : IDisposable
 
             if (user == null || !SecurityHelper.VerifyPassword(password, user.PasswordHash))
             {
+                _loginRateLimiter.RecordFailure(clientIp);
                 await SendJsonAsync(res, new { error = "Invalid username or password." }, 401);
                 return;
             }
+
+            _loginRateLimiter.RecordSuccess(clientIp);
 
             var token = Guid.NewGuid().ToString("N");
             _sessions[token] = (user, DateTime.UtcNow.AddHours(12));

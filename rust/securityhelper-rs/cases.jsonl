@@ -1,0 +1,254 @@
+{"fn":"VerifyPassword","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a.b.c","HELLO"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a\uD83D\uDE00b\uD83D\uDE00c","a..btab\tseparated"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a..bΣΊΣΥΦΟΣ","ΥΦ"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["trailing..leading","İstanbul"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["tab\tseparated","straße"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["hello world","R"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":[":",":"],"ok":true,"post":true}
+{"fn":"VerifyPassword","args":["trailing.","emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["日本語のテキスト","本語のテキス"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix","oji \uD83D\uDC4D\uD83C\uDFFD"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["./x/**/*.json","emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["abc","Hello World"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["İstanbulünïcödé","anbu"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["B","ab"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["  padded  ","dded "],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["src/a/b.ts","src/a/b."],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a","src/a/b.ts"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":[".c",":a.b.c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["\uFEFFbom","tab\tseparatedtrailing."],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["abc","line1\nline2"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a","ünïcödétrailing."],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["  padded  ","ab"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["ünïcödé","{name} has {count} items"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["  padded  ","ahello"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["ab","ab"],"ok":true,"post":true}
+{"fn":"VerifyPassword","args":["{name} has {count} itemskey_name-1","\uD83D\uDE00ab"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["line1\nline2","HELLO:"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":[".leading","hello"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["日本語のテキスト","./x/**/*.json"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["İstanbul","l"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":[":",".leading"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a.b.c","  padded  "],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a\uD83D\uDE00b\uD83D\uDE00c","{name} has {count} items日本語のテキスト"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":[".leading","\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["abc日本語のテキスト","./x/**/*.json"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["\uD83D\uDE00","ab"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["**","./x/**/*.json"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["NA","\uFEFFbomkey_name-1"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["  padded  ","HELLOtrailing."],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["hello","l"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["  padded  ","hello world  padded  "],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["","ΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["\uD83D\uDE00","a.b.c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["E","é"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1","a..bΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["hello world","hello world"],"ok":true,"post":true}
+{"fn":"VerifyPassword","args":["Hello World","./x/**/*.json"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["{name} has {count} items","ünïcödé"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a:b:c.leading","tab\tseparated"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["hello world","abc"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a\uD83D\uDE00b\uD83D\uDE00c","ΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["straße","日本語のテキスト"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix","a..b"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["\uFEFFbom","\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a\uD83D\uDE00b\uD83D\uDE00c","src/a/b.ts"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a.b.c","./x/**/*.json"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["é","{name} has {count} items"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["HELLO","tab\tseparated./x/**/*.json"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["\uFEFFbom","İstanbultrailing."],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a.b.c","ns:key.pathabc"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["日本語のテキストkey_name-1","Hello Worldline1\nline2"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["line1\nline2","ns:key.pathhello"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["hello world","a..b"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["hello","a"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["\uFEFFbom","ab"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["trailing.","abc"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["hello","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["{name} has {count} items","} has {count} "],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a","a"],"ok":true,"post":true}
+{"fn":"VerifyPassword","args":["./x/**/*.json","*/*."],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["Hello World","a..b"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["tab\tseparated",""],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["  padded  :","hello"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["line1\nline2","  padded  "],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["ΣΊΣΥΦΟΣ","ünïcödé"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1","éİstanbul"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["line1\nline2","Hello World"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["hello","ello"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["str","straße"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":[".leading",".leadinga"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["HELLO","a.b.ca\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["line1\nline2","{name} has {count} items"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["hello world","ababc"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a","emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix","a  padded  "],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["abc","straßesrc/a/b.ts"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["\uD83D\uDE00","a\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["hello world",""],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["straßetrailing.","日本語のテキスト"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["ΣΊΣΥΦΟΣ","ΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["tab\tseparated","a.b.ca"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["\uFEFFbom","ésrc/a/b.ts"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["trailing.  padded  ","a..b"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":[".leading","ab"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["hello","日本語のテキスト"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["日本語のテキスト","\uD83D\uDE00hello"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":[".leading","{name} has {count} items"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["ΣΊΣΥΦΟΣ",":"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["di",".leading"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["","aΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["line1\nline2","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["ΣΊΣΥΦΟΣ","Σ"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["ΣΊΣΥΦΟΣ","emoji \uD83D\uDC4D\uD83C\uDFFD mixabc"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["src/a/b.ts","src/a/b.ts"],"ok":true,"post":true}
+{"fn":"VerifyPassword","args":["straße","\uD83D\uDE00日本語のテキスト"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["src/a/b.ts","a..b"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a\uD83D\uDE00b\uD83D\uDE00c{name} has {count} items","a.b.c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["straßens:key.path","ens:key.path"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["ス","日本語のテキスト"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["trailing.","key_name-1"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["ΣΊΣΥΦΟΣİstanbul","Hello World"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["\uFEFFbom","helloΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1","a..b"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix","ΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a..b","a"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["ha","{name} has {count} items"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["  padded  ","hello worldtab\tseparated"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a.b.c","a\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["Hello World","Hello World"],"ok":true,"post":true}
+{"fn":"VerifyPassword","args":[".leading","a..b"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["hellostraße","  padded  "],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a:b:c","key_name-1"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a\uD83D\uDE00b\uD83D\uDE00ckey_name-1","key_na"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["  padded  ","{name} has {count} items"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["  padded  ","./x/**/*.json"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["ns:key.path","a\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["abc","\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a","key_name-1"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["abc","a..b"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["abΣΊΣΥΦΟΣ","trailing."],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["src/a/b.tsünïcödé","emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["c","a.b.c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":[":","trailing."],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["trailing.","tra"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["é","é"],"ok":true,"post":true}
+{"fn":"VerifyPassword","args":["ey_nam","key_name-1"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["\uD83D\uDE00","a..b"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["line1\nl","line1\nline2"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":[":ns:key.path","  padded  "],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":[":","tab\tseparated"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["\uD83D\uDE00","İstanbul"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a..b","key_name-1"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":[" wor","hello world"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":[":","a..b"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["trailing.","Hello World"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["日本語のテキスト日本語のテキスト","日"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["Ohel","HELLOhello"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["hello world","line1\nline2"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["ünïcödé","line1\nline2"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["ab","straße"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["trailing.","é"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["trailing.a..b","\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["é","ünïcödé"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a..b","hello worldHELLO"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a.b.c","tab\tseparated"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["./x/**/*.jsonHello World","abc"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["hello world",":"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["HELLOabc","  padded  "],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["Hello World.leading","D.LEA"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["hello","key_name-1"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a.b.c","ab"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["ab","src/a/b.tsa\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["İstanbul","straße"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix","ab"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["e","{name} has {count} itemsns:key.path"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix","mi"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["tab\tseparated","r"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["ΣΊΣΥΦΟΣ","key_name-1"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["Hello Worldhello world","hello"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a:b:cemoji \uD83D\uDC4D\uD83C\uDFFD mix","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["日本語のテキスト","emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["tab\tseparated  padded  ","a..b"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a..bİstanbul",".leading"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["\uD83D\uDE00","ns:key.pathtrailing."],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["abc","ns:key.path"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["İstanbultrailing.","hello"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["Hello World","ld"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["Hello Worldhello world","a\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":[".leading","in"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":[":","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["HELLO","a.b.c  padded  "],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a:b:c","\uD83D\uDE00.leading"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a\uD83D\uDE00b\uD83D\uDE00c","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["line1\nline2","E1\nLINE"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["railing","atrailing."],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["./x/**/*.json","src/a/b.ts"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["ünïc","ünïcödé"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["b\uD83D\uDE00","a\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["tab\tseparated","emoji \uD83D\uDC4D\uD83C\uDFFD mixünïcödé"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["leading",".leading"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["trailing.","\uFEFFbom"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["日本語のテキスト","  padded  "],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["\uFEFFbom","a"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["hello world","l"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["ns:key.path","straße"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["\uD83D\uDE00","src/a/b.ts"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":[":a..b",".leading"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["Hello World","tab\tseparated"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["héllo wörld","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["\uD83D\uDC4D\uD83C\uDFFD thumbs","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["日本語","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["é","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["İstanbul","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["straße","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["ılık ırmak","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["\uD83D\uDC68‍\uD83D\uDC69‍\uD83D\uDC67 family","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a\u00A0b","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["ΣΊΣΥΦΟΣ","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a\uD83D\uDE00b","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["\uFEFFbom","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a²b x½ y①","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["aⅠb Ⅻ","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["a\uD801\uDC00b \uD835\uDC00bc","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["कि ٣٤","a:b:c"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c","héllo wörld"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c","\uD83D\uDC4D\uD83C\uDFFD thumbs"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c","日本語"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c",""],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c","é"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c","İstanbul"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c","straße"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c","ılık ırmak"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c","\uD83D\uDC68‍\uD83D\uDC69‍\uD83D\uDC67 family"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c","a\u00A0b"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c","ΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c","a\uD83D\uDE00b"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c","\uFEFFbom"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c","a²b x½ y①"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c","aⅠb Ⅻ"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c","a\uD801\uDC00b \uD835\uDC00bc"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c","कि ٣٤"],"ok":false,"post":true}
+{"fn":"VerifyPassword","args":["",""],"ok":true,"post":true,"from":{"source":"inputs","line":1,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}
+{"fn":"VerifyPassword","args":[null,""],"ok":true,"post":true,"from":{"source":"inputs","line":2,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}
+{"fn":"VerifyPassword","args":["",null],"ok":true,"post":true,"from":{"source":"inputs","line":3,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}
+{"fn":"VerifyPassword","args":[null,null],"ok":true,"post":true,"from":{"source":"inputs","line":4,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}
+{"fn":"VerifyPassword","args":["abc",""],"ok":false,"post":true,"from":{"source":"inputs","line":5,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}
+{"fn":"VerifyPassword","args":["","abc"],"ok":false,"post":true,"from":{"source":"inputs","line":6,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}
+{"fn":"VerifyPassword","args":["plainpass","plainpass"],"ok":true,"post":true,"from":{"source":"inputs","line":7,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}
+{"fn":"VerifyPassword","args":["plainpass","wrongpass"],"ok":false,"post":true,"from":{"source":"inputs","line":8,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}
+{"fn":"VerifyPassword","args":["s3cr3t!","PBKDF2:AAECAwQFBgcICQoLDA0ODw==:dULdqS4tqlWTID8aGmGh/S0z2Tp9vpzrjaIjYGeKtu4="],"ok":true,"post":true,"from":{"source":"inputs","line":9,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}
+{"fn":"VerifyPassword","args":["wrong!","PBKDF2:AAECAwQFBgcICQoLDA0ODw==:dULdqS4tqlWTID8aGmGh/S0z2Tp9vpzrjaIjYGeKtu4="],"ok":false,"post":true,"from":{"source":"inputs","line":10,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}
+{"fn":"VerifyPassword","args":["RadyoTEDÜ_2026!","PBKDF2:AAECAwQFBgcICQoLDA0ODw==:cwMD5hfJvBLJk4qAYB7Nx8lYQLSStmDUx0IYxz0Dk6U="],"ok":true,"post":true,"from":{"source":"inputs","line":11,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}
+{"fn":"VerifyPassword","args":["","PBKDF2:AAECAwQFBgcICQoLDA0ODw==:KG7Q4OxHzJU9xwnahrB0hJ4cEgLMpKzWY98YYFFJNK4="],"ok":true,"post":true,"from":{"source":"inputs","line":12,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}
+{"fn":"VerifyPassword","args":["abc","PBKDF2::0VixGXxUjbCTYE24flRMWky7/x4b9z7JtWg0K1XTKe4="],"ok":true,"post":true,"from":{"source":"inputs","line":13,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}
+{"fn":"VerifyPassword","args":["s3cr3t!","PBKDF2:AAECAwQFBgcICQoLDA0ODw==:AQID"],"ok":false,"post":true,"from":{"source":"inputs","line":14,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}
+{"fn":"VerifyPassword","args":["pw","PBKDF2:onlytwo"],"ok":false,"post":true,"from":{"source":"inputs","line":15,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}
+{"fn":"VerifyPassword","args":["pw","PBKDF2:a:b:c"],"ok":false,"post":true,"from":{"source":"inputs","line":16,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}
+{"fn":"VerifyPassword","args":["pw","PBKDF2:not-valid-base64!!!:AAAA"],"error":"The input is not a valid Base-64 string as it contains a non-base 64 character, more than two padding characters, or an illegal character among the padding characters.","error_type":"System.FormatException","post":true,"from":{"source":"inputs","line":17,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}
+{"fn":"VerifyPassword","args":["pw","PBKDF2:AAECAwQFBgcICQoLDA0ODw==:not-valid-base64!!!"],"error":"The input is not a valid Base-64 string as it contains a non-base 64 character, more than two padding characters, or an illegal character among the padding characters.","error_type":"System.FormatException","post":true,"from":{"source":"inputs","line":18,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}
+{"fn":"VerifyPassword","args":[null,"PBKDF2:AAECAwQFBgcICQoLDA0ODw==:dULdqS4tqlWTID8aGmGh/S0z2Tp9vpzrjaIjYGeKtu4="],"error":"Value cannot be null. (Parameter 'password')","error_type":"System.ArgumentNullException","post":true,"from":{"source":"inputs","line":19,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}
+{"fn":"VerifyPassword","args":["pw","PBKDF2:AB==:AAAA"],"ok":false,"post":true,"from":{"source":"inputs","line":20,"file":"/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"}}

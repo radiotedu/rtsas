@@ -1,0 +1,41 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "IcecastStreamMonitor.Installer/TinyIceConfigImporter.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "tinyiceconfigimporter-rs",
+  "exports": [
+    {
+      "name": "FormatFriendlyChannelName",
+      "file": "IcecastStreamMonitor.Installer/TinyIceConfigImporter.cs",
+      "line": 104,
+      "params": [
+        {
+          "name": "mountPath",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "IcecastStreamMonitor.Installer.TinyIceConfigImporter.FormatFriendlyChannelName(string mountPath)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "ImportFromTinyIceJson",
+      "file": "IcecastStreamMonitor.Installer/TinyIceConfigImporter.cs",
+      "line": 23,
+      "reason": "uses the type `TinyIceImportResult`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    }
+  ],
+  "end_state": "bindings"
+}

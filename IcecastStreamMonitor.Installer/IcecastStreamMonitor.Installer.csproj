@@ -12,6 +12,7 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
     <Product>RADIOTEDU Stream Audio Server — Setup Wizard</Product>
     <Company>RadioTEDU</Company>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
 
   <ItemGroup Condition="Exists('..\single-publish\main\IcecastStreamMonitor.exe')">
