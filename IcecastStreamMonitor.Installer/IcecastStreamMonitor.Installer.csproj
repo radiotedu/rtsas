@@ -20,4 +20,11 @@
     <EmbeddedResource Include="..\single-publish\remote\IcecastStreamMonitor.RemoteControl.exe" Link="Payload\IcecastStreamMonitor.RemoteControl.exe" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\rust\tinyiceconfigimporter-rs\cs\TinyiceconfigimporterRs.cs" Link="Rust\TinyiceconfigimporterRs.cs" />
+    <None Include="..\rust\tinyiceconfigimporter-rs\cs\libtinyiceconfigimporter_rs.dylib" Condition="Exists('..\rust\tinyiceconfigimporter-rs\cs\libtinyiceconfigimporter_rs.dylib')" CopyToOutputDirectory="PreserveNewest" Link="libtinyiceconfigimporter_rs.dylib" />
+    <None Include="..\rust\tinyiceconfigimporter-rs\cs\libtinyiceconfigimporter_rs.so" Condition="Exists('..\rust\tinyiceconfigimporter-rs\cs\libtinyiceconfigimporter_rs.so')" CopyToOutputDirectory="PreserveNewest" Link="libtinyiceconfigimporter_rs.so" />
+    <None Include="..\rust\tinyiceconfigimporter-rs\cs\tinyiceconfigimporter_rs.dll" Condition="Exists('..\rust\tinyiceconfigimporter-rs\cs\tinyiceconfigimporter_rs.dll')" CopyToOutputDirectory="PreserveNewest" Link="tinyiceconfigimporter_rs.dll" />
+  </ItemGroup>
+
 </Project>

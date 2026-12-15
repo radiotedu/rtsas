@@ -37,12 +37,28 @@
   <ItemGroup>
     <Compile Include="..\rust\securityhelper-rs\cs\SecurityhelperRs.cs" Link="Rust\SecurityhelperRs.cs" />
     <Compile Include="..\rust\streammonitorservice-rs\cs\StreammonitorserviceRs.cs" Link="Rust\StreammonitorserviceRs.cs" />
+    <Compile Include="..\rust\audioformathelper-rs\cs\AudioformathelperRs.cs" Link="Rust\AudioformathelperRs.cs" />
+    <Compile Include="..\rust\streaming-rs\cs\StreamingRs.cs" Link="Rust\StreamingRs.cs" />
+    <Compile Include="..\rust\updateservice-rs\cs\UpdateserviceRs.cs" Link="Rust\UpdateserviceRs.cs" />
+    <Compile Include="..\rust\services-tinyiceconfigimporter-rs\cs\ServicesTinyiceconfigimporterRs.cs" Link="Rust\ServicesTinyiceconfigimporterRs.cs" />
     <None Include="..\rust\securityhelper-rs\cs\libsecurityhelper_rs.dylib" Condition="Exists('..\rust\securityhelper-rs\cs\libsecurityhelper_rs.dylib')" CopyToOutputDirectory="PreserveNewest" Link="libsecurityhelper_rs.dylib" />
     <None Include="..\rust\securityhelper-rs\cs\libsecurityhelper_rs.so" Condition="Exists('..\rust\securityhelper-rs\cs\libsecurityhelper_rs.so')" CopyToOutputDirectory="PreserveNewest" Link="libsecurityhelper_rs.so" />
     <None Include="..\rust\securityhelper-rs\cs\securityhelper_rs.dll" Condition="Exists('..\rust\securityhelper-rs\cs\securityhelper_rs.dll')" CopyToOutputDirectory="PreserveNewest" Link="securityhelper_rs.dll" />
     <None Include="..\rust\streammonitorservice-rs\cs\libstreammonitorservice_rs.dylib" Condition="Exists('..\rust\streammonitorservice-rs\cs\libstreammonitorservice_rs.dylib')" CopyToOutputDirectory="PreserveNewest" Link="libstreammonitorservice_rs.dylib" />
     <None Include="..\rust\streammonitorservice-rs\cs\libstreammonitorservice_rs.so" Condition="Exists('..\rust\streammonitorservice-rs\cs\libstreammonitorservice_rs.so')" CopyToOutputDirectory="PreserveNewest" Link="libstreammonitorservice_rs.so" />
     <None Include="..\rust\streammonitorservice-rs\cs\streammonitorservice_rs.dll" Condition="Exists('..\rust\streammonitorservice-rs\cs\streammonitorservice_rs.dll')" CopyToOutputDirectory="PreserveNewest" Link="streammonitorservice_rs.dll" />
+    <None Include="..\rust\audioformathelper-rs\cs\libaudioformathelper_rs.dylib" Condition="Exists('..\rust\audioformathelper-rs\cs\libaudioformathelper_rs.dylib')" CopyToOutputDirectory="PreserveNewest" Link="libaudioformathelper_rs.dylib" />
+    <None Include="..\rust\audioformathelper-rs\cs\libaudioformathelper_rs.so" Condition="Exists('..\rust\audioformathelper-rs\cs\libaudioformathelper_rs.so')" CopyToOutputDirectory="PreserveNewest" Link="libaudioformathelper_rs.so" />
+    <None Include="..\rust\audioformathelper-rs\cs\audioformathelper_rs.dll" Condition="Exists('..\rust\audioformathelper-rs\cs\audioformathelper_rs.dll')" CopyToOutputDirectory="PreserveNewest" Link="audioformathelper_rs.dll" />
+    <None Include="..\rust\streaming-rs\cs\libstreaming_rs.dylib" Condition="Exists('..\rust\streaming-rs\cs\libstreaming_rs.dylib')" CopyToOutputDirectory="PreserveNewest" Link="libstreaming_rs.dylib" />
+    <None Include="..\rust\streaming-rs\cs\libstreaming_rs.so" Condition="Exists('..\rust\streaming-rs\cs\libstreaming_rs.so')" CopyToOutputDirectory="PreserveNewest" Link="libstreaming_rs.so" />
+    <None Include="..\rust\streaming-rs\cs\streaming_rs.dll" Condition="Exists('..\rust\streaming-rs\cs\streaming_rs.dll')" CopyToOutputDirectory="PreserveNewest" Link="streaming_rs.dll" />
+    <None Include="..\rust\updateservice-rs\cs\libupdateservice_rs.dylib" Condition="Exists('..\rust\updateservice-rs\cs\libupdateservice_rs.dylib')" CopyToOutputDirectory="PreserveNewest" Link="libupdateservice_rs.dylib" />
+    <None Include="..\rust\updateservice-rs\cs\libupdateservice_rs.so" Condition="Exists('..\rust\updateservice-rs\cs\libupdateservice_rs.so')" CopyToOutputDirectory="PreserveNewest" Link="libupdateservice_rs.so" />
+    <None Include="..\rust\updateservice-rs\cs\updateservice_rs.dll" Condition="Exists('..\rust\updateservice-rs\cs\updateservice_rs.dll')" CopyToOutputDirectory="PreserveNewest" Link="updateservice_rs.dll" />
+    <None Include="..\rust\services-tinyiceconfigimporter-rs\cs\libservices_tinyiceconfigimporter_rs.dylib" Condition="Exists('..\rust\services-tinyiceconfigimporter-rs\cs\libservices_tinyiceconfigimporter_rs.dylib')" CopyToOutputDirectory="PreserveNewest" Link="libservices_tinyiceconfigimporter_rs.dylib" />
+    <None Include="..\rust\services-tinyiceconfigimporter-rs\cs\libservices_tinyiceconfigimporter_rs.so" Condition="Exists('..\rust\services-tinyiceconfigimporter-rs\cs\libservices_tinyiceconfigimporter_rs.so')" CopyToOutputDirectory="PreserveNewest" Link="libservices_tinyiceconfigimporter_rs.so" />
+    <None Include="..\rust\services-tinyiceconfigimporter-rs\cs\services_tinyiceconfigimporter_rs.dll" Condition="Exists('..\rust\services-tinyiceconfigimporter-rs\cs\services_tinyiceconfigimporter_rs.dll')" CopyToOutputDirectory="PreserveNewest" Link="services_tinyiceconfigimporter_rs.dll" />
   </ItemGroup>
 
 </Project>

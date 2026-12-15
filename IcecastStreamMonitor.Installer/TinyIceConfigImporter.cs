@@ -101,26 +101,9 @@ public static class TinyIceConfigImporter
         return result;
     }
 
-    public static string FormatFriendlyChannelName(string mountPath)
-    {
-        var clean = mountPath.TrimStart('/').Replace(".mp3", "").Replace(".aac", "").Replace(".ogg", "").Replace(".flac", "");
-        if (string.IsNullOrWhiteSpace(clean)) return "Main Stream";
-
-        var parts = clean.Split(new[] { '-', '_' }, StringSplitOptions.RemoveEmptyEntries);
-        var formattedParts = parts.Select(p =>
-        {
-            var upper = p.ToUpperInvariant();
-            if (upper is "FLAC" or "AAC" or "MP3" or "OGG" or "OPUS" or "WAV" or "AI" or "EN" or "FR")
-            {
-                return $"({upper})";
-            }
-            if (upper is "HIGH" or "LOW" or "NORMAL" or "320K" or "128K" or "64K" or "32K")
-            {
-                return $"({char.ToUpper(p[0]) + p[1..].ToLowerInvariant()})";
-            }
-            return char.ToUpper(p[0]) + p[1..].ToLowerInvariant();
-        });
-
-        return string.Join(" ", formattedParts);
-    }
+    /// <summary>
+    /// Delegates to the gated Rust port (`tinyiceconfigimporter-rs`).
+    /// </summary>
+    public static string FormatFriendlyChannelName(string mountPath) =>
+        IcecastStreamMonitor.Installer.Rust.TinyIceConfigImporter.FormatFriendlyChannelName(mountPath);
 }
