@@ -53,6 +53,11 @@ public partial class MainForm : Form
             sms.LocalServer = _audioStreamServer;
         }
 
+        _audioStreamServer.WebhookService = new WebhookService(() => _settings.WebhookUrl);
+        _audioStreamServer.ReconnectGracePeriodSeconds = _settings.ReconnectGracePeriodSeconds;
+        _audioStreamServer.DeadAirDetectionEnabled = _settings.DeadAirDetectionEnabled;
+        _audioStreamServer.DeadAirTimeoutSeconds = _settings.DeadAirTimeoutSeconds;
+
         _audioStreamServer.OnSourceConnected += (mount, ip) =>
         {
             _auditLogService.Log(AuditCategory.StreamAlert, mount, "DJ Source Connected", $"Live broadcast feed started from {ip} on mount {mount}");

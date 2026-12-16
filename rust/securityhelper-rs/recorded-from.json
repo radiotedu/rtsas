@@ -1,0 +1,45 @@
+{
+  "unit": "IcecastStreamMonitor/Services/SecurityHelper.cs",
+  "files": 1,
+  "fingerprint": "deb416bf2a4e6ac8",
+  "file_sha256": {
+    "IcecastStreamMonitor/Services/SecurityHelper.cs": "e4c838533252192524c435553952e9eba45f3b838a07b31f4d9fe45f6fd1c223"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null,
+    "localtime": "Europe/Istanbul"
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": null,
+    "LC_MESSAGES": null,
+    "LANG": "en_NZ.UTF-8"
+  },
+  "cases": 254,
+  "cases_hash": "1142d29ee5783c2b",
+  "generated": 254,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "runtime": {
+    "program": "dotnet",
+    "version": "10.0.402"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "/Users/galipefegoktas/rtsas/rust/securityhelper-rs",
+      "--inputs",
+      "/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/securityhelper_inputs.jsonl"
+    ],
+    "cwd": "../../.."
+  }
+}

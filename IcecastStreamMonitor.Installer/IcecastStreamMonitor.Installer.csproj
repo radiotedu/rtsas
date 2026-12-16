@@ -12,11 +12,18 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
     <Product>RADIOTEDU Stream Audio Server — Setup Wizard</Product>
     <Company>RadioTEDU</Company>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
 
   <ItemGroup Condition="Exists('..\single-publish\main\IcecastStreamMonitor.exe')">
     <EmbeddedResource Include="..\single-publish\main\IcecastStreamMonitor.exe" Link="Payload\IcecastStreamMonitor.exe" />
     <EmbeddedResource Include="..\single-publish\remote\IcecastStreamMonitor.RemoteControl.exe" Link="Payload\IcecastStreamMonitor.RemoteControl.exe" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\rust\services-tinyiceconfigimporter-rs\cs\libservices_tinyiceconfigimporter_rs.dylib" Condition="Exists('..\rust\services-tinyiceconfigimporter-rs\cs\libservices_tinyiceconfigimporter_rs.dylib') And ('$(RuntimeIdentifier)' == '' Or $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('osx')))" CopyToOutputDirectory="PreserveNewest" Link="libservices_tinyiceconfigimporter_rs.dylib" />
+    <None Include="..\rust\services-tinyiceconfigimporter-rs\cs\libservices_tinyiceconfigimporter_rs.so" Condition="Exists('..\rust\services-tinyiceconfigimporter-rs\cs\libservices_tinyiceconfigimporter_rs.so') And ('$(RuntimeIdentifier)' == '' Or $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux')))" CopyToOutputDirectory="PreserveNewest" Link="libservices_tinyiceconfigimporter_rs.so" />
+    <None Include="..\rust\services-tinyiceconfigimporter-rs\cs\services_tinyiceconfigimporter_rs.dll" Condition="Exists('..\rust\services-tinyiceconfigimporter-rs\cs\services_tinyiceconfigimporter_rs.dll') And ('$(RuntimeIdentifier)' == '' Or $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win')))" CopyToOutputDirectory="PreserveNewest" Link="services_tinyiceconfigimporter_rs.dll" />
   </ItemGroup>
 
 </Project>

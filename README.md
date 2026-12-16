@@ -6,13 +6,14 @@
 
 <p align="center">
   <b>High-Performance Audio Streaming Media Server, Live Ingest Engine & Remote Management Station</b><br/>
-  <i>Complete Standalone Alternative to Icecast, TinyIce, and RocketStream in pure C# (.NET 10)</i>
+  <i>Complete Standalone Alternative to Icecast, TinyIce, and RocketStream — powered by Rust & .NET 10</i>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
+  <img src="https://img.shields.io/badge/Rust-Standalone%20Server%20%2B%20FFI-DEA584?style=flat-square&logo=rust&logoColor=white" alt="Rust" />
   <img src="https://img.shields.io/badge/.NET-10.0%20%7C%208.0-512BD4?style=flat-square&logo=dotnet&logoColor=white" alt=".NET 10.0 / 8.0" />
-  <img src="https://img.shields.io/badge/Platform-Windows%20Forms%20%7C%20Server-0078D7?style=flat-square&logo=windows&logoColor=white" alt="Platform" />
+  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D7?style=flat-square" alt="Platform" />
   <img src="https://img.shields.io/badge/Server%20Engine-Icecast%202%20Compatible-ef1b23?style=flat-square" alt="Icecast 2 Compatible" />
   <img src="https://img.shields.io/badge/Security-DPAPI%20%2B%20PBKDF2-blueviolet?style=flat-square" alt="DPAPI + PBKDF2 Security" />
   <img src="https://img.shields.io/badge/Architecture-Broadcast%20Engine%20%2B%20Remote%20Client-orange?style=flat-square" alt="Broadcast Engine + Remote Client" />
@@ -73,11 +74,14 @@ graph TB
 
 ### 📡 1. Standalone Broadcast & Ingest Engine (TinyIce / Icecast Alternative)
 - **DJ Ingest Support**: Native support for `SOURCE /mount HTTP/1.0` and `PUT /mount HTTP/1.1` protocols from standard DJ software (**Butt, Mixxx, VirtualDJ, OBS, Sam Broadcaster, Liquidsoap**).
-- **Per-Mount Password Authentication**: Authenticate DJ feeds against individual mountpoint passwords or global master source passwords.
+- **Asynchronous Decoupled Dispatcher**: Employs per-listener bounded `System.Threading.Channels` with non-blocking workers and slow-consumer isolation, ensuring slow mobile connections never degrade DJ ingest or other listeners.
+- **DJ Reconnect Grace Period & Silence Generator**: Seamlessly maintains listener connections with silent audio frames during DJ handoffs or transient drops, resuming audio once the DJ reconnects without dropping web players.
+- **Dead Air & Silence Detection**: Real-time silence monitoring automatically detects dead air and triggers alert webhooks and audit logs.
 - **Dynamic Audio Codec Support**: Transmits MP3, AAC, AAC+, Ogg Vorbis, Opus, and FLAC streams without transcoding latency.
-- **Audio Burst Buffers (64 KB)**: Newly connected listeners immediately receive audio burst chunks to eliminate initial playback silence or buffering delay.
+- **Audio Burst Buffers (256 KB)**: Newly connected listeners immediately receive audio burst chunks to eliminate initial playback silence or buffering delay.
 - **Dynamic ICY Metadata Injection**: Injects `StreamTitle='Artist - Song';` metadata frames at negotiated intervals (`icy-metaint = 8192`) for classic media players (VLC, Winamp, AIMP, Car Stereos).
-- **Icecast 2 API Compatibility**: Implements standard `/status-json.xsl`, `/admin/stats.xml`, and `/stats` endpoints for complete compatibility with web player widgets, radio directories, and automation scripts.
+- **Icecast 2 API & Prometheus Metrics**: Implements `/status-json.xsl`, `/admin/stats.xml`, `/stats`, and Prometheus `/metrics` for full compatibility with web widgets, radio bots, and Grafana.
+- **Embedded Web Dashboard**: Modern, responsive dark-mode HTML5 station overview served directly at `http://localhost:11154/`.
 
 ### 👥 2. Real-Time Connected Listener IP Inspection
 - **True Real IP Extraction**: Integrates seamlessly behind **Nginx** reverse proxies by parsing `X-Forwarded-For` and `X-Real-IP` headers from trusted proxies (`127.0.0.1`).
@@ -94,9 +98,17 @@ graph TB
 - **Granular Multi-User RBAC**: Define permissions (`CanViewStatus`, `CanViewLogs`, `CanViewListenerIps`, `CanRefreshStreams`, `CanManageChannels`, `CanViewAuditLogs`).
 
 ### 🔒 5. Enterprise Security & Encryption
-- All credentials stored in `config.json` are encrypted at rest using **Windows DPAPI (`ProtectedData.Protect`)**.
-- Master Admin passwords are cryptographically salted and hashed using **PBKDF2 SHA-256 (100,000 iterations)**.
-- **Per-Channel Security Verification**: Prompts for Master Admin authentication before editing or viewing channel passwords independently.
+- **Cross-Platform Authenticated Encryption**: Credentials in `config.json` are encrypted using authenticated **AES-256-GCM** with PBKDF2 key derivation and backward-compatible Windows DPAPI support.
+- **Brute-Force Rate Limiting**: Sliding window IP protection throttles repeated failed authentication attempts on DJ ingest and remote API logins.
+- **Master Admin Security**: Master Admin passwords are cryptographically salted and hashed using **PBKDF2 SHA-256 (100,000 iterations)**.
+- **Outbound Webhooks**: Dispatches non-blocking JSON event notifications (`source.connected`, `source.disconnected`, `track.changed`, `stream.deadair`, `listener.peak`) to external endpoints like Discord, Slack, or automation bots.
+
+### 🦀 6. Standalone Rust Server & Integrated Rust FFI Modules
+- **Standalone Rust Server (`rust/rtsas`)**: Cross-platform, single-binary Rust server built on `tokio` and `axum`, combining:
+  - Async Icecast-compatible streaming server (`SOURCE`/`PUT` ingest, `GET` listeners with `Icy-MetaData: 1` injection, `/status-json.xsl`, `/admin/metadata`, and `TrustedProxies` IP resolution) on port `11154`.
+  - Full Remote Control REST API (`/api/auth/login`, `/api/streams`, `/api/streams/:id/history`, `/api/streams/:id/listeners`, `/api/streams/refresh`, `/api/streams/manage`, `/api/audit`, `/api/import/tinyice`) with PBKDF2-SHA256 authentication and sliding-window login rate limiting on port `8080`.
+  - Embedded dark-mode Web UI served directly at `http://localhost:8080` (zero external runtime dependencies).
+- **Integrated Rust FFI Crates (.NET Projects)**: Core parsing, formatting, metadata, and security routines in `IcecastStreamMonitor` and `IcecastStreamMonitor.Installer` delegate directly to gated native Rust libraries (`audioformathelper-rs`, `securityhelper-rs`, `streaming-rs`, `streammonitorservice-rs`, `updateservice-rs`, and `services-tinyiceconfigimporter-rs`).
 
 ---
 
@@ -171,8 +183,8 @@ server {
 git clone https://github.com/radiotedu/rtsas.git
 cd rtsas
 
-# Run test suite (31 tests passed)
-dotnet test IcecastStreamMonitor.slnx
+# Run test suite (50 tests passed across cross-platform .NET 10)
+dotnet test IcecastStreamMonitor.Tests/IcecastStreamMonitor.Tests.csproj
 
 # Run RTSAS Server & Dashboard
 dotnet run --project IcecastStreamMonitor/IcecastStreamMonitor.csproj
@@ -180,6 +192,18 @@ dotnet run --project IcecastStreamMonitor/IcecastStreamMonitor.csproj
 # Run RTSAS Remote Client App
 dotnet run --project IcecastStreamMonitor.RemoteControl/IcecastStreamMonitor.RemoteControl.csproj
 ```
+
+### Method 3: Build & Run Standalone Rust Server (Windows / macOS / Linux)
+```sh
+# Run Rust unit tests (8 tests passed)
+cargo test --manifest-path rust/rtsas/Cargo.toml
+
+# Build and start the standalone Rust server + embedded Web UI
+cargo run --manifest-path rust/rtsas/Cargo.toml
+```
+- **Web UI & Remote API**: `http://localhost:8080` (default credentials: `admin` / `hackme`)
+- **Audio Stream Server**: `http://localhost:11154` (Icecast `SOURCE`/`PUT` ingest & listener endpoints)
+- **Custom Config Path**: Set `RTSAS_CONFIG=/path/to/settings.json` to override the default `settings.json` location.
 
 ---
 
@@ -215,7 +239,15 @@ rtsas/
 │   ├── Models/                       # Remote Models & RBAC Permissions
 │   └── Services/                     # RemoteApiClient (REST API Client)
 ├── IcecastStreamMonitor.Installer/   # Standalone Setup Installer Wizard
-├── IcecastStreamMonitor.Tests/       # xUnit Automated Unit & Integration Tests (31 Passed)
+├── IcecastStreamMonitor.Tests/       # xUnit Automated Unit & Integration Tests (50 Passed)
+├── rust/                             # Rust Standalone Server & FFI Crates
+│   ├── rtsas/                        # Standalone Rust Server (Tokio/Axum, Icecast Ingest, Remote API, Embedded Web UI)
+│   ├── audioformathelper-rs/         # Audio Format & Bitrate Parsing FFI Crate
+│   ├── securityhelper-rs/            # PBKDF2 Password Verification FFI Crate
+│   ├── streaming-rs/                 # ICY Metadata Frame Injection FFI Crate
+│   ├── streammonitorservice-rs/      # Icecast/Shoutcast XML Listener Parser FFI Crate
+│   ├── updateservice-rs/             # Version Comparison FFI Crate
+│   └── services-tinyiceconfigimporter-rs/ # TinyIce Channel Formatter FFI Crate (Shared by App & Installer)
 ├── .github/workflows/               # GitHub Actions CI/CD Release Pipeline
 ├── ARCHITECTURE.md                  # Comprehensive Technical Architecture & Design Document
 ├── CONTRIBUTING.md                  # Contribution Guidelines & Code Standards
@@ -230,7 +262,7 @@ rtsas/
 
 <p align="center">
   <img src="assets/branding/radiotedu.png" width="520" alt="RadioTEDU logo"><br><br>
-  <img src="assets/branding/rtai.png" width="330" alt="RTAI logo">
+  <img src="assets/branding/rtai.png" width="330" alt="RTAI logochan">
 </p>
 
 RTSAS uses the RadioTEDU broadcast-signal mark to identify it as part of the same open-source radio and AI tooling family.

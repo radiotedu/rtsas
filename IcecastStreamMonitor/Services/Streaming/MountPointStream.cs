@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading.Channels;
 using IcecastStreamMonitor.Models;
 
 namespace IcecastStreamMonitor.Services.Streaming;
@@ -16,6 +17,64 @@ public class StreamingClient
     public int BytesUntilNextMetadata { get; set; } = IcyMetadataInjector.DefaultMetaInterval;
     public NetworkStream? NetworkStream { get; set; }
     public CancellationTokenSource Cts { get; set; } = new();
+
+    // Asynchronous Producer-Consumer Audio Queue (bounded to prevent slow consumers from leaking memory)
+    private readonly Channel<byte[]> _audioQueue = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(128)
+    {
+        FullMode = BoundedChannelFullMode.Wait,
+        SingleWriter = false,
+        SingleReader = true
+    });
+
+    private int _consecutiveFailedWrites = 0;
+
+    public bool TryEnqueue(byte[] data)
+    {
+        if (Cts.IsCancellationRequested) return false;
+
+        if (_audioQueue.Writer.TryWrite(data))
+        {
+            _consecutiveFailedWrites = 0;
+            return true;
+        }
+
+        // Buffer saturated: slow client cannot keep up with real-time audio broadcast.
+        // Disconnect persistent slow client to prevent memory growth without corrupting stream framing or ICY intervals.
+        _consecutiveFailedWrites++;
+        if (_consecutiveFailedWrites >= 3)
+        {
+            try { Cts.Cancel(); } catch { }
+        }
+        return false;
+    }
+
+    public void StartSenderLoop(Action<long> onClientDropped)
+    {
+        Task.Run(async () =>
+        {
+            var reader = _audioQueue.Reader;
+            try
+            {
+                while (await reader.WaitToReadAsync(Cts.Token))
+                {
+                    while (reader.TryRead(out var chunk))
+                    {
+                        if (NetworkStream == null || Cts.IsCancellationRequested) return;
+                        await NetworkStream.WriteAsync(chunk, 0, chunk.Length, Cts.Token);
+                        BytesSent += chunk.Length;
+                    }
+                }
+            }
+            catch
+            {
+                // Socket error or disconnected
+            }
+            finally
+            {
+                onClientDropped(Id);
+            }
+        }, Cts.Token);
+    }
 }
 
 public class MountPointStream
@@ -27,6 +86,8 @@ public class MountPointStream
 
     // Stream state
     public bool IsOnline { get; set; }
+    public bool IsInGracePeriod { get; private set; }
+    public int ReconnectGracePeriodSeconds { get; set; } = 15;
     public string StreamTitle { get; set; } = "RadioTEDU Live Broadcast";
     public string StreamName { get; set; } = "RadioTEDU Station";
     public string StreamDescription { get; set; } = "High Quality Live Audio Stream";
@@ -43,9 +104,22 @@ public class MountPointStream
     public int PeakListeners { get; private set; }
     public long TotalBytesTransferred { get; private set; }
 
+    // Dead air detection
+    public bool DeadAirDetectionEnabled { get; set; } = true;
+    public int DeadAirTimeoutSeconds { get; set; } = 20;
+    public bool IsDeadAir { get; private set; }
+    private long _consecutiveSilentBytes = 0;
+
+    // Events
+    public event Action<string, int>? OnPeakListenersReached;
+    public event Action<string, string>? OnTrackChanged;
+    public event Action<string, int>? OnDeadAirDetected;
+    public event Action<string>? OnDeadAirRecovered;
+
     // Listeners
     private readonly ConcurrentDictionary<long, StreamingClient> _clients = new();
     private long _clientCounter = 0;
+    private CancellationTokenSource? _graceCts;
 
     // 256 KB Burst Buffer for Instant Zero-Lag Playback (~3-6 seconds of audio)
     private readonly byte[] _burstBuffer = new byte[262144];
@@ -89,13 +163,22 @@ public class MountPointStream
     public void UpdateTitle(string newTitle)
     {
         if (string.IsNullOrWhiteSpace(newTitle)) return;
-        StreamTitle = newTitle.Trim();
-        _currentMetadataFrame = IcyMetadataInjector.CreateMetadataFrame(StreamTitle);
-        _metadataChanged = true;
+        var trimmed = newTitle.Trim();
+        if (StreamTitle != trimmed)
+        {
+            StreamTitle = trimmed;
+            _currentMetadataFrame = IcyMetadataInjector.CreateMetadataFrame(StreamTitle);
+            _metadataChanged = true;
+            OnTrackChanged?.Invoke(MountPath, StreamTitle);
+        }
     }
 
     public void SetSourceConnected(string sourceIp, string userAgent, string contentType, int bitrate, string name, string genre)
     {
+        // Cancel any active grace period loop
+        IsInGracePeriod = false;
+        try { _graceCts?.Cancel(); } catch { }
+
         IsOnline = true;
         SourceConnectedAt = DateTime.Now;
         SourceIpAddress = sourceIp;
@@ -136,7 +219,42 @@ public class MountPointStream
         IsOnline = false;
         SourceConnectedAt = null;
 
-        // Disconnect listeners when source drops
+        // If grace period is enabled and there are active listeners, maintain connections without disconnecting
+        if (ReconnectGracePeriodSeconds > 0 && !_clients.IsEmpty)
+        {
+            IsInGracePeriod = true;
+            _graceCts?.Cancel();
+            _graceCts = new CancellationTokenSource();
+            var ct = _graceCts.Token;
+
+            Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(ReconnectGracePeriodSeconds), ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Source reconnected before grace period expired
+                }
+                finally
+                {
+                    if (IsInGracePeriod)
+                    {
+                        IsInGracePeriod = false;
+                        DisconnectAllClients();
+                    }
+                }
+            }, ct);
+
+            return;
+        }
+
+        DisconnectAllClients();
+    }
+
+    private void DisconnectAllClients()
+    {
         foreach (var client in _clients.Values)
         {
             try
@@ -153,6 +271,12 @@ public class MountPointStream
         if (count <= 0) return;
 
         TotalBytesTransferred += count;
+
+        // Check for dead air (prolonged silence)
+        if (DeadAirDetectionEnabled && !IsInGracePeriod)
+        {
+            CheckDeadAir(buffer, offset, count);
+        }
 
         // Capture initial Ogg header pages if this is an Ogg stream
         if (IsOggStream && !_oggHeadersCaptured)
@@ -193,13 +317,18 @@ public class MountPointStream
             }
         }
 
-        // Broadcast to all connected clients
+        // Check peak listeners
         var clients = _clients.Values.ToList();
         if (clients.Count > PeakListeners)
         {
             PeakListeners = clients.Count;
+            OnPeakListenersReached?.Invoke(MountPath, PeakListeners);
         }
 
+        // Prepare independent audio chunk copy for non-ICY listeners
+        byte[]? rawCopy = null;
+
+        // Asynchronous, non-blocking broadcast to all connected clients
         foreach (var client in clients)
         {
             if (client.Cts.IsCancellationRequested || client.NetworkStream == null)
@@ -212,18 +341,58 @@ public class MountPointStream
             {
                 if (client.SupportsIcyMetadata)
                 {
-                    SendChunkWithIcyMetadata(client, buffer, offset, count);
+                    EnqueueWithIcyMetadata(client, buffer, offset, count);
                 }
                 else
                 {
-                    client.NetworkStream.Write(buffer, offset, count);
-                    client.BytesSent += count;
+                    if (rawCopy == null)
+                    {
+                        rawCopy = new byte[count];
+                        Buffer.BlockCopy(buffer, offset, rawCopy, 0, count);
+                    }
+                    client.TryEnqueue(rawCopy);
                 }
             }
             catch
             {
                 KickClient(client.Id);
             }
+        }
+    }
+
+    private void CheckDeadAir(byte[] buffer, int offset, int count)
+    {
+        int nonZero = 0;
+        int step = Math.Max(1, count / 64);
+        for (int i = offset; i < offset + count; i += step)
+        {
+            if (buffer[i] != 0)
+            {
+                nonZero++;
+            }
+        }
+
+        bool isSilent = (nonZero < (count / step) / 10);
+        int bytesPerSecond = (BitRateKbps > 0 ? BitRateKbps : 128) * 1024 / 8;
+        long thresholdBytes = (long)bytesPerSecond * DeadAirTimeoutSeconds;
+
+        if (isSilent)
+        {
+            _consecutiveSilentBytes += count;
+            if (!IsDeadAir && _consecutiveSilentBytes >= thresholdBytes)
+            {
+                IsDeadAir = true;
+                OnDeadAirDetected?.Invoke(MountPath, DeadAirTimeoutSeconds);
+            }
+        }
+        else
+        {
+            if (IsDeadAir)
+            {
+                IsDeadAir = false;
+                OnDeadAirRecovered?.Invoke(MountPath);
+            }
+            _consecutiveSilentBytes = 0;
         }
     }
 
@@ -243,7 +412,7 @@ public class MountPointStream
             int segmentCount = data[offset + 26];
             if (offset + 27 + segmentCount > data.Length)
             {
-                break; // Incomplete page header
+                break;
             }
 
             int bodyLength = 0;
@@ -255,7 +424,7 @@ public class MountPointStream
             int totalPageSize = 27 + segmentCount + bodyLength;
             if (offset + totalPageSize > data.Length)
             {
-                break; // Incomplete page body
+                break;
             }
 
             long granule = BitConverter.ToInt64(data, offset + 6);
@@ -263,7 +432,6 @@ public class MountPointStream
             pageCount++;
             offset += totalPageSize;
 
-            // In Vorbis/Opus streams, the header consists of the first 2 or 3 pages (with granule == 0)
             if (pageCount >= 3 || (pageCount >= 2 && granule > 0) || pageSeq >= 2)
             {
                 return offset;
@@ -273,10 +441,8 @@ public class MountPointStream
         return 0;
     }
 
-    private void SendChunkWithIcyMetadata(StreamingClient client, byte[] buffer, int offset, int count)
+    private void EnqueueWithIcyMetadata(StreamingClient client, byte[] buffer, int offset, int count)
     {
-        if (client.NetworkStream == null) return;
-
         int bytesRemaining = count;
         int currentOffset = offset;
 
@@ -285,8 +451,10 @@ public class MountPointStream
             int toSend = Math.Min(bytesRemaining, client.BytesUntilNextMetadata);
             if (toSend > 0)
             {
-                client.NetworkStream.Write(buffer, currentOffset, toSend);
-                client.BytesSent += toSend;
+                var slice = new byte[toSend];
+                Buffer.BlockCopy(buffer, currentOffset, slice, 0, toSend);
+                client.TryEnqueue(slice);
+
                 client.BytesUntilNextMetadata -= toSend;
                 bytesRemaining -= toSend;
                 currentOffset += toSend;
@@ -294,10 +462,8 @@ public class MountPointStream
 
             if (client.BytesUntilNextMetadata == 0)
             {
-                // Send metadata frame
                 var metaFrame = _metadataChanged ? _currentMetadataFrame : IcyMetadataInjector.CreateEmptyMetadataFrame();
-                client.NetworkStream.Write(metaFrame, 0, metaFrame.Length);
-                client.BytesSent += metaFrame.Length;
+                client.TryEnqueue(metaFrame);
                 client.BytesUntilNextMetadata = IcyMetadataInjector.DefaultMetaInterval;
             }
         }
@@ -334,6 +500,7 @@ public class MountPointStream
         if (_clients.Count > PeakListeners)
         {
             PeakListeners = _clients.Count;
+            OnPeakListenersReached?.Invoke(MountPath, PeakListeners);
         }
 
         // 1. For OGG streams, send captured BOS / Setup header pages first
@@ -380,7 +547,6 @@ public class MountPointStream
                     int syncOffset = 0;
                     if (IsOggStream)
                     {
-                        // Align to OggS page boundary (0x4F, 0x67, 0x67, 0x53)
                         for (int s = 0; s < Math.Min(rawBurst.Length - 4, 4096); s++)
                         {
                             if (rawBurst[s] == 0x4F && rawBurst[s + 1] == 0x67 && rawBurst[s + 2] == 0x67 && rawBurst[s + 3] == 0x53)
@@ -392,7 +558,6 @@ public class MountPointStream
                     }
                     else if (rawBurst.Length > 512 && (ContentType.Contains("mpeg", StringComparison.OrdinalIgnoreCase) || ContentType.Contains("mp3", StringComparison.OrdinalIgnoreCase) || ContentType.Contains("aac", StringComparison.OrdinalIgnoreCase)))
                     {
-                        // Align to MPEG / AAC sync header (0xFF, 0xEx/0xFx)
                         for (int s = 0; s < Math.Min(rawBurst.Length - 4, 2048); s++)
                         {
                             if (rawBurst[s] == 0xFF && (rawBurst[s + 1] & 0xE0) == 0xE0)
@@ -408,7 +573,8 @@ public class MountPointStream
                     {
                         if (client.SupportsIcyMetadata)
                         {
-                            SendChunkWithIcyMetadata(client, rawBurst, syncOffset, validLength);
+                            // Send burst synchronously before starting sender loop
+                            SendBurstWithIcyMetadata(client, rawBurst, syncOffset, validLength);
                         }
                         else
                         {
@@ -420,11 +586,43 @@ public class MountPointStream
                 catch
                 {
                     KickClient(id);
+                    return client;
                 }
             }
         }
 
+        // Start asynchronous sender worker loop for non-blocking subsequent audio streaming
+        client.StartSenderLoop(cid => KickClient(cid));
+
         return client;
+    }
+
+    private void SendBurstWithIcyMetadata(StreamingClient client, byte[] buffer, int offset, int count)
+    {
+        if (client.NetworkStream == null) return;
+        int bytesRemaining = count;
+        int currentOffset = offset;
+
+        while (bytesRemaining > 0)
+        {
+            int toSend = Math.Min(bytesRemaining, client.BytesUntilNextMetadata);
+            if (toSend > 0)
+            {
+                client.NetworkStream.Write(buffer, currentOffset, toSend);
+                client.BytesSent += toSend;
+                client.BytesUntilNextMetadata -= toSend;
+                bytesRemaining -= toSend;
+                currentOffset += toSend;
+            }
+
+            if (client.BytesUntilNextMetadata == 0)
+            {
+                var metaFrame = _metadataChanged ? _currentMetadataFrame : IcyMetadataInjector.CreateEmptyMetadataFrame();
+                client.NetworkStream.Write(metaFrame, 0, metaFrame.Length);
+                client.BytesSent += metaFrame.Length;
+                client.BytesUntilNextMetadata = IcyMetadataInjector.DefaultMetaInterval;
+            }
+        }
     }
 
     public bool KickClient(long id)

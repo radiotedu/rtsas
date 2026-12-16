@@ -90,6 +90,27 @@ public class RemoteApiClient
         }
     }
 
+    public async Task LogoutAsync()
+    {
+        if (CurrentSession == null || string.IsNullOrEmpty(BaseUrl))
+        {
+            CurrentSession = null;
+            _httpClient.DefaultRequestHeaders.Authorization = null;
+            return;
+        }
+
+        try
+        {
+            using var response = await _httpClient.PostAsync($"{BaseUrl}/auth/logout", null);
+        }
+        catch { }
+        finally
+        {
+            CurrentSession = null;
+            _httpClient.DefaultRequestHeaders.Authorization = null;
+        }
+    }
+
     public async Task<List<RemoteStreamItem>> GetStreamsAsync()
     {
         try
@@ -197,6 +218,38 @@ public class RemoteApiClient
                     serverType,
                     useDefaultPassword = true,
                     enabled = true
+                }
+            };
+            var json = JsonSerializer.Serialize(payload);
+            using var content = new StringContent(json, Encoding.UTF8, "application/json");
+
+            using var response = await _httpClient.PostAsync($"{BaseUrl}/streams/manage", content);
+            return response.IsSuccessStatusCode;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public async Task<bool> EditChannelAsync(Guid channelId, string name, string mount, string host, int port, int serverType, bool enabled = true)
+    {
+        try
+        {
+            var payload = new
+            {
+                action = "edit",
+                id = channelId,
+                channel = new
+                {
+                    id = channelId,
+                    name,
+                    mountPath = mount,
+                    host,
+                    port,
+                    serverType,
+                    useDefaultPassword = true,
+                    enabled
                 }
             };
             var json = JsonSerializer.Serialize(payload);

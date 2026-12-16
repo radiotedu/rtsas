@@ -710,100 +710,11 @@ public class StreamMonitorService : IStreamMonitorService, IDisposable
         return new List<ListenerInfo>();
     }
 
-    public static List<ListenerInfo> ParseIcecastListenersXml(string xmlOrHtml)
-    {
-        var result = new List<ListenerInfo>();
-        try
-        {
-            var doc = XDocument.Parse(xmlOrHtml);
-            var listenerNodes = doc.Descendants("listener");
+    public static List<ListenerInfo> ParseIcecastListenersXml(string xmlOrHtml) =>
+        IcecastStreamMonitor.Services.Rust.StreamMonitorService.ParseIcecastListenersXml(xmlOrHtml);
 
-            int idx = 1;
-            foreach (var node in listenerNodes)
-            {
-                var ip = node.Element("IP")?.Value ?? node.Element("ip")?.Value ?? string.Empty;
-                var ua = node.Element("UserAgent")?.Value ?? node.Element("useragent")?.Value ?? string.Empty;
-                int connected = int.TryParse(node.Element("Connected")?.Value ?? node.Element("connected")?.Value, out var c) ? c : 0;
-                int id = int.TryParse(node.Element("ID")?.Value ?? node.Element("id")?.Value, out var i) ? i : idx++;
-
-                if (!string.IsNullOrWhiteSpace(ip))
-                {
-                    result.Add(new ListenerInfo
-                    {
-                        Id = id,
-                        IpAddress = ip.Trim(),
-                        UserAgent = string.IsNullOrWhiteSpace(ua) ? "Unknown Player" : ua.Trim(),
-                        ConnectedSeconds = connected,
-                        Location = ResolveIpLocation(ip.Trim())
-                    });
-                }
-            }
-        }
-        catch
-        {
-            // If raw XML parse fails, fallback to regex HTML parsing for /admin/listclients.xsl
-            var matches = System.Text.RegularExpressions.Regex.Matches(xmlOrHtml, @"(?:IP|ip)[\s:>]+([0-9a-fA-F\.:]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            int id = 1;
-            foreach (System.Text.RegularExpressions.Match m in matches)
-            {
-                if (m.Groups.Count > 1 && IPAddress.TryParse(m.Groups[1].Value, out _))
-                {
-                    var ip = m.Groups[1].Value;
-                    result.Add(new ListenerInfo
-                    {
-                        Id = id++,
-                        IpAddress = ip,
-                        UserAgent = "Web Player / Stream Client",
-                        ConnectedSeconds = 60,
-                        Location = ResolveIpLocation(ip)
-                    });
-                }
-            }
-        }
-
-        return result;
-    }
-
-    public static List<ListenerInfo> ParseShoutcastListenersXml(string xml)
-    {
-        var result = new List<ListenerInfo>();
-        try
-        {
-            var doc = XDocument.Parse(xml);
-            var listenerNodes = doc.Descendants("LISTENER");
-
-            int idx = 1;
-            foreach (var node in listenerNodes)
-            {
-                var ip = node.Element("HOSTNAME")?.Value ?? node.Element("IP")?.Value ?? string.Empty;
-                var ua = node.Element("USERAGENT")?.Value ?? string.Empty;
-                int connected = int.TryParse(node.Element("CONNECTTIME")?.Value, out var c) ? c : 0;
-                int id = int.TryParse(node.Element("UID")?.Value ?? node.Element("POINTER")?.Value, out var i) ? i : idx++;
-
-                if (!string.IsNullOrWhiteSpace(ip))
-                {
-                    result.Add(new ListenerInfo
-                    {
-                        Id = id,
-                        IpAddress = ip.Trim(),
-                        UserAgent = string.IsNullOrWhiteSpace(ua) ? "SHOUTcast Client" : ua.Trim(),
-                        ConnectedSeconds = connected,
-                        Location = ResolveIpLocation(ip.Trim())
-                    });
-                }
-            }
-        }
-        catch { }
-
-        return result;
-    }
-
-    private static string ResolveIpLocation(string ip)
-    {
-        if (ip == "127.0.0.1" || ip == "::1" || ip.StartsWith("192.168.") || ip.StartsWith("10.") || ip.StartsWith("172.16."))
-            return "Local / LAN";
-        return "Remote Client";
-    }
+    public static List<ListenerInfo> ParseShoutcastListenersXml(string xml) =>
+        IcecastStreamMonitor.Services.Rust.StreamMonitorService.ParseShoutcastListenersXml(xml);
 
     public void Dispose()
     {

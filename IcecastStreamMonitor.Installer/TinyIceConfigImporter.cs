@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 
 namespace IcecastStreamMonitor.Installer;
@@ -101,26 +103,48 @@ public static class TinyIceConfigImporter
         return result;
     }
 
+    [DllImport("services_tinyiceconfigimporter_rs", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr rust_anything_call(byte[] name, byte[] args);
+
+    [DllImport("services_tinyiceconfigimporter_rs", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void rust_anything_free(IntPtr ptr);
+
+    private static byte[] ToNullTerminatedUtf8(string value)
+    {
+        var bytes = Encoding.UTF8.GetBytes(value);
+        Array.Resize(ref bytes, bytes.Length + 1);
+        return bytes;
+    }
+
+    /// <summary>
+    /// Delegates to the gated Rust library (`services-tinyiceconfigimporter-rs`).
+    /// </summary>
     public static string FormatFriendlyChannelName(string mountPath)
     {
-        var clean = mountPath.TrimStart('/').Replace(".mp3", "").Replace(".aac", "").Replace(".ogg", "").Replace(".flac", "");
-        if (string.IsNullOrWhiteSpace(clean)) return "Main Stream";
+        var argsJson = JsonSerializer.Serialize(new[] { mountPath });
+        var ptr = rust_anything_call(ToNullTerminatedUtf8("FormatFriendlyChannelName"), ToNullTerminatedUtf8(argsJson));
+        if (ptr == IntPtr.Zero)
+            throw new InvalidOperationException("services_tinyiceconfigimporter_rs returned null pointer.");
 
-        var parts = clean.Split(new[] { '-', '_' }, StringSplitOptions.RemoveEmptyEntries);
-        var formattedParts = parts.Select(p =>
+        string responseJson;
+        try
         {
-            var upper = p.ToUpperInvariant();
-            if (upper is "FLAC" or "AAC" or "MP3" or "OGG" or "OPUS" or "WAV" or "AI" or "EN" or "FR")
-            {
-                return $"({upper})";
-            }
-            if (upper is "HIGH" or "LOW" or "NORMAL" or "320K" or "128K" or "64K" or "32K")
-            {
-                return $"({char.ToUpper(p[0]) + p[1..].ToLowerInvariant()})";
-            }
-            return char.ToUpper(p[0]) + p[1..].ToLowerInvariant();
-        });
+            responseJson = Marshal.PtrToStringUTF8(ptr) ?? string.Empty;
+        }
+        finally
+        {
+            rust_anything_free(ptr);
+        }
 
-        return string.Join(" ", formattedParts);
+        using var doc = JsonDocument.Parse(responseJson);
+        var root = doc.RootElement;
+        if (root.TryGetProperty("ok", out var ok))
+            return ok.GetString() ?? "Main Stream";
+        if (root.TryGetProperty("panic", out var panic))
+            throw new InvalidOperationException($"Rust panic: {panic.GetString()}");
+        if (root.TryGetProperty("error", out var err))
+            throw new InvalidOperationException(err.GetString() ?? "Unknown Rust error");
+
+        throw new InvalidOperationException("Unexpected response from services_tinyiceconfigimporter_rs.");
     }
 }

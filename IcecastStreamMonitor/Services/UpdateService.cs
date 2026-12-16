@@ -105,17 +105,11 @@ public class UpdateService
         }
     }
 
-    public static bool IsNewerVersion(string currentStr, string latestStr)
-    {
-        if (string.IsNullOrWhiteSpace(latestStr)) return false;
-
-        if (Version.TryParse(currentStr, out var cur) && Version.TryParse(latestStr, out var lat))
-        {
-            return lat > cur;
-        }
-
-        return false;
-    }
+    /// <summary>
+    /// Delegates to the gated Rust port (`updateservice-rs`).
+    /// </summary>
+    public static bool IsNewerVersion(string currentStr, string latestStr) =>
+        IcecastStreamMonitor.Services.Rust.UpdateService.IsNewerVersion(currentStr, latestStr);
 
     public async Task<string> DownloadUpdateInstallerAsync(string downloadUrl, IProgress<int>? progress = null, CancellationToken ct = default)
     {
