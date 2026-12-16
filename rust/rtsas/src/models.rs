@@ -313,7 +313,7 @@ fn default_true() -> bool {
     true
 }
 fn default_password() -> String {
-    "hackme".to_string()
+    String::new()
 }
 fn default_polling_interval() -> u64 {
     5

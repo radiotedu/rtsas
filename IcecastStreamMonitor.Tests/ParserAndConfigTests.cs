@@ -421,4 +421,105 @@ public class ParserAndConfigTests
             if (File.Exists(tempFile)) File.Delete(tempFile);
         }
     }
+
+    [Fact]
+    public void ConfigStorage_SaveAndLoad_PreservesAllAppSettingsAndChannelIdentity()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"stream_monitor_full_roundtrip_{Guid.NewGuid():N}.json");
+        try
+        {
+            var configService = new ConfigStorageService(tempFile);
+            var fixedChannelId = Guid.NewGuid();
+            var fixedCreatedAt = new DateTime(2025, 6, 15, 10, 30, 0, DateTimeKind.Utc);
+
+            var initial = new AppSettings
+            {
+                DefaultPassword = "default_pass_value",
+                MasterAdminPassword = "master_admin_value",
+                DefaultSourcePassword = "source_secret_value",
+                PollingIntervalSeconds = 11,
+                RequestTimeoutSeconds = 7,
+                AutoRefreshEnabled = false,
+                MinimizeToTray = false,
+                CloseToTray = true,
+                NotifyOnStreamOffline = false,
+                RemoteServerEnabled = false,
+                RemoteServerPort = 9090,
+                StreamingServerEnabled = false,
+                StreamingServerPort = 12345,
+                TrustedProxies = new List<string> { "10.0.0.1", "192.168.1.10" },
+                PublicDomain = "radio.example.test",
+                PublicProtocol = "http",
+                DarkModeEnabled = false,
+                WindowWidth = 1280,
+                WindowHeight = 720,
+                WindowLeft = 100,
+                WindowTop = 50,
+                IsMaximized = true,
+                ReconnectGracePeriodSeconds = 42,
+                WebhookUrl = "https://hooks.example.test/rtsas",
+                DeadAirDetectionEnabled = false,
+                DeadAirTimeoutSeconds = 95,
+                MaxFailedLoginAttempts = 9,
+                Channels = new List<StreamChannel>
+                {
+                    new()
+                    {
+                        Id = fixedChannelId,
+                        Name = "Identity Preserved Channel",
+                        Host = "radio.example.test",
+                        Port = 8005,
+                        MountPath = "/live-hd",
+                        ServerType = ServerType.Icecast,
+                        UseDefaultPassword = false,
+                        CustomPassword = "ch_secret_password",
+                        Enabled = false,
+                        CreatedAt = fixedCreatedAt
+                    }
+                }
+            };
+
+            configService.SaveSettings(initial);
+            var loaded = configService.LoadSettings();
+
+            Assert.Equal("default_pass_value", loaded.DefaultPassword);
+            Assert.Equal("master_admin_value", loaded.MasterAdminPassword);
+            Assert.Equal("source_secret_value", loaded.DefaultSourcePassword);
+            Assert.Equal(11, loaded.PollingIntervalSeconds);
+            Assert.Equal(7, loaded.RequestTimeoutSeconds);
+            Assert.False(loaded.AutoRefreshEnabled);
+            Assert.False(loaded.MinimizeToTray);
+            Assert.True(loaded.CloseToTray);
+            Assert.False(loaded.NotifyOnStreamOffline);
+            Assert.False(loaded.RemoteServerEnabled);
+            Assert.Equal(9090, loaded.RemoteServerPort);
+            Assert.False(loaded.StreamingServerEnabled);
+            Assert.Equal(12345, loaded.StreamingServerPort);
+            Assert.Equal(new List<string> { "10.0.0.1", "192.168.1.10" }, loaded.TrustedProxies);
+            Assert.Equal("radio.example.test", loaded.PublicDomain);
+            Assert.Equal("http", loaded.PublicProtocol);
+            Assert.False(loaded.DarkModeEnabled);
+            Assert.Equal(1280, loaded.WindowWidth);
+            Assert.Equal(720, loaded.WindowHeight);
+            Assert.Equal(100, loaded.WindowLeft);
+            Assert.Equal(50, loaded.WindowTop);
+            Assert.True(loaded.IsMaximized);
+            Assert.Equal(42, loaded.ReconnectGracePeriodSeconds);
+            Assert.Equal("https://hooks.example.test/rtsas", loaded.WebhookUrl);
+            Assert.False(loaded.DeadAirDetectionEnabled);
+            Assert.Equal(95, loaded.DeadAirTimeoutSeconds);
+            Assert.Equal(9, loaded.MaxFailedLoginAttempts);
+
+            Assert.Single(loaded.Channels);
+            Assert.Equal(fixedChannelId, loaded.Channels[0].Id);
+            Assert.Equal(fixedCreatedAt, loaded.Channels[0].CreatedAt);
+            Assert.Equal("Identity Preserved Channel", loaded.Channels[0].Name);
+            Assert.Equal("ch_secret_password", loaded.Channels[0].CustomPassword);
+            Assert.False(loaded.Channels[0].Enabled);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
 }

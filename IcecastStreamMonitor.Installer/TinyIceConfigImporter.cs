@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 
 namespace IcecastStreamMonitor.Installer;
@@ -101,9 +103,48 @@ public static class TinyIceConfigImporter
         return result;
     }
 
+    [DllImport("services_tinyiceconfigimporter_rs", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr rust_anything_call(byte[] name, byte[] args);
+
+    [DllImport("services_tinyiceconfigimporter_rs", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void rust_anything_free(IntPtr ptr);
+
+    private static byte[] ToNullTerminatedUtf8(string value)
+    {
+        var bytes = Encoding.UTF8.GetBytes(value);
+        Array.Resize(ref bytes, bytes.Length + 1);
+        return bytes;
+    }
+
     /// <summary>
-    /// Delegates to the gated Rust port (`tinyiceconfigimporter-rs`).
+    /// Delegates to the gated Rust library (`services-tinyiceconfigimporter-rs`).
     /// </summary>
-    public static string FormatFriendlyChannelName(string mountPath) =>
-        IcecastStreamMonitor.Installer.Rust.TinyIceConfigImporter.FormatFriendlyChannelName(mountPath);
+    public static string FormatFriendlyChannelName(string mountPath)
+    {
+        var argsJson = JsonSerializer.Serialize(new[] { mountPath });
+        var ptr = rust_anything_call(ToNullTerminatedUtf8("FormatFriendlyChannelName"), ToNullTerminatedUtf8(argsJson));
+        if (ptr == IntPtr.Zero)
+            throw new InvalidOperationException("services_tinyiceconfigimporter_rs returned null pointer.");
+
+        string responseJson;
+        try
+        {
+            responseJson = Marshal.PtrToStringUTF8(ptr) ?? string.Empty;
+        }
+        finally
+        {
+            rust_anything_free(ptr);
+        }
+
+        using var doc = JsonDocument.Parse(responseJson);
+        var root = doc.RootElement;
+        if (root.TryGetProperty("ok", out var ok))
+            return ok.GetString() ?? "Main Stream";
+        if (root.TryGetProperty("panic", out var panic))
+            throw new InvalidOperationException($"Rust panic: {panic.GetString()}");
+        if (root.TryGetProperty("error", out var err))
+            throw new InvalidOperationException(err.GetString() ?? "Unknown Rust error");
+
+        throw new InvalidOperationException("Unexpected response from services_tinyiceconfigimporter_rs.");
+    }
 }

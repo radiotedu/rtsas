@@ -4,12 +4,13 @@ use crate::history::StreamHistoryService;
 use crate::models::{AppSettings, AuditCategory, RemoteUser, StreamChannel, StreamStatus};
 use crate::monitor::StreamMonitorService;
 use crate::rate_limiter::RateLimiterService;
-use crate::security::verify_password;
+use crate::security::{generate_session_token, verify_password};
 use crate::streaming::AudioStreamServer;
 use crate::tinyice::import_from_tinyice_json;
-use axum::extract::{ConnectInfo, Path, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{Html, IntoResponse};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, State};
+use axum::http::{header, HeaderMap, HeaderValue, Method, Request, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{DateTime, Duration, Utc};
@@ -17,7 +18,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, RwLock};
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, CorsLayer};
 use uuid::Uuid;
 
 pub struct AppState {
@@ -38,22 +39,71 @@ impl AppState {
             let s = self.settings.read().unwrap();
             (s.channels.clone(), s.polling_interval_seconds)
         };
-        for ch in channels {
-            let status = self.monitor.check_channel(&ch).await;
-            self.history.record_snapshot(&status, interval);
-            self.status_cache.write().unwrap().insert(ch.id, status);
+        if channels.is_empty() {
+            return;
         }
+
+        let sem = Arc::new(tokio::sync::Semaphore::new(6));
+        let mut join_set = tokio::task::JoinSet::new();
+        for ch in channels {
+            let monitor = Arc::clone(&self.monitor);
+            let permit = Arc::clone(&sem)
+                .acquire_owned()
+                .await
+                .expect("semaphore open");
+            join_set.spawn(async move {
+                let _permit = permit;
+                let status = monitor.check_channel(&ch).await;
+                (ch.id, status)
+            });
+        }
+
+        let mut results = Vec::new();
+        while let Some(res) = join_set.join_next().await {
+            if let Ok(item) = res {
+                results.push(item);
+            }
+        }
+
+        {
+            let mut cache = self.status_cache.write().unwrap();
+            for (id, status) in results {
+                self.history.record_snapshot(&status, interval);
+                cache.insert(id, status);
+            }
+        }
+        self.history.save_history();
+    }
+
+    fn extract_bearer_token(headers: &HeaderMap) -> Option<String> {
+        let auth = headers.get("authorization")?.to_str().ok()?.trim();
+        if auth.len() >= 7 && auth[..7].eq_ignore_ascii_case("bearer ") {
+            let token = auth[7..].trim();
+            if !token.is_empty() {
+                return Some(token.to_string());
+            }
+        }
+        None
     }
 
     fn authenticate(&self, headers: &HeaderMap) -> Option<RemoteUser> {
-        let auth = headers.get("authorization")?.to_str().ok()?;
-        let token = auth.strip_prefix("Bearer ").unwrap_or(auth).trim();
-        let mut sessions = self.sessions.write().unwrap();
-        if let Some((user, expiry)) = sessions.get(token) {
-            if *expiry > Utc::now() {
-                return Some(user.clone());
+        let token = Self::extract_bearer_token(headers)?;
+        let now = Utc::now();
+        {
+            let sessions = self.sessions.read().unwrap();
+            if let Some((user, expiry)) = sessions.get(&token) {
+                if *expiry > now {
+                    return Some(user.clone());
+                }
+            } else {
+                return None;
             }
-            sessions.remove(token);
+        }
+        let mut sessions = self.sessions.write().unwrap();
+        if let Some((_, expiry)) = sessions.get(&token) {
+            if *expiry <= now {
+                sessions.remove(&token);
+            }
         }
         None
     }
@@ -61,7 +111,7 @@ impl AppState {
     fn resolve_ip(&self, peer: SocketAddr, headers: &HeaderMap) -> String {
         let socket_ip = peer.ip().to_string();
         let trusted = &self.settings.read().unwrap().trusted_proxies;
-        if trusted.contains(&socket_ip) || socket_ip == "127.0.0.1" || socket_ip == "::1" {
+        if trusted.iter().any(|t| t == &socket_ip) {
             if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
                 if let Some(first) = xff.split(',').next() {
                     let trimmed = first.trim();
@@ -81,16 +131,78 @@ impl AppState {
     }
 }
 
+fn build_allowed_origins(settings: &AppSettings) -> Vec<String> {
+    let mut allowed = vec![
+        format!("http://localhost:{}", settings.remote_server_port),
+        format!("http://127.0.0.1:{}", settings.remote_server_port),
+        format!("http://[::1]:{}", settings.remote_server_port),
+    ];
+    if !settings.public_domain.trim().is_empty() {
+        let proto = if settings.public_protocol.trim().is_empty() {
+            "https"
+        } else {
+            settings.public_protocol.trim()
+        };
+        allowed.push(format!("{}://{}", proto, settings.public_domain.trim()));
+    }
+    if let Ok(extra) = std::env::var("RTSAS_CORS_ORIGINS") {
+        for origin in extra.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            allowed.push(origin.to_string());
+        }
+    }
+    allowed
+}
+
+fn is_allowed_origin(origin: &str, allowed: &[String]) -> bool {
+    if allowed.iter().any(|a| a.eq_ignore_ascii_case(origin)) {
+        return true;
+    }
+    let lower = origin.to_ascii_lowercase();
+    lower.starts_with("http://localhost:")
+        || lower == "http://localhost"
+        || lower.starts_with("http://127.0.0.1:")
+        || lower == "http://127.0.0.1"
+        || lower.starts_with("http://[::1]:")
+        || lower == "http://[::1]"
+}
+
+async fn add_security_headers(req: Request<axum::body::Body>, next: Next) -> Response {
+    let mut res = next.run(req).await;
+    let headers = res.headers_mut();
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    res
+}
+
 pub fn build_router(state: Arc<AppState>) -> Router {
+    let allowed_origins = {
+        let s = state.settings.read().unwrap();
+        Arc::new(build_allowed_origins(&s))
+    };
+
     let cors = CorsLayer::new()
-        .allow_origin(Any)
-        .allow_methods(Any)
-        .allow_headers(Any);
+        .allow_origin(AllowOrigin::predicate(move |origin: &HeaderValue, _| {
+            origin
+                .to_str()
+                .map(|o| is_allowed_origin(o, &allowed_origins))
+                .unwrap_or(false)
+        }))
+        .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+        .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION]);
 
     Router::new()
         .route("/", get(serve_web_ui))
+        .route("/metrics", get(prometheus_metrics))
         .route("/api/health", get(health))
         .route("/api/auth/login", post(login))
+        .route("/api/auth/logout", post(logout))
         .route("/api/streams", get(get_streams))
         .route("/api/streams/refresh", post(refresh_streams))
         .route("/api/streams/manage", post(manage_streams))
@@ -98,12 +210,25 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/streams/:id/listeners", get(get_stream_listeners))
         .route("/api/audit", get(get_audit_logs))
         .route("/api/import/tinyice", post(import_tinyice))
+        .layer(DefaultBodyLimit::max(256 * 1024))
+        .layer(middleware::from_fn(add_security_headers))
         .layer(cors)
         .with_state(state)
 }
 
 async fn serve_web_ui() -> Html<&'static str> {
     Html(include_str!("web_ui.html"))
+}
+
+async fn prometheus_metrics(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    (
+        StatusCode::OK,
+        [(
+            header::CONTENT_TYPE,
+            "text/plain; version=0.0.4; charset=utf-8",
+        )],
+        state.audio_server.render_prometheus_metrics(),
+    )
 }
 
 async fn health() -> impl IntoResponse {
@@ -162,12 +287,13 @@ async fn login(
     }
 
     state.rate_limiter.record_success(&ip);
-    let token = Uuid::new_v4().simple().to_string();
-    state
-        .sessions
-        .write()
-        .unwrap()
-        .insert(token.clone(), (user.clone(), Utc::now() + Duration::hours(12)));
+    let token = generate_session_token();
+    let now = Utc::now();
+    {
+        let mut sessions = state.sessions.write().unwrap();
+        sessions.retain(|_, (_, exp)| *exp > now);
+        sessions.insert(token.clone(), (user.clone(), now + Duration::hours(12)));
+    }
 
     state.audit.log(
         AuditCategory::AuthChange,
@@ -185,6 +311,21 @@ async fn login(
             "permissions": user.permissions
         })),
     )
+}
+
+async fn logout(State(state): State<Arc<AppState>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(token) = AppState::extract_bearer_token(&headers) {
+        let removed = state.sessions.write().unwrap().remove(&token);
+        if let Some((user, _)) = removed {
+            state.audit.log(
+                AuditCategory::AuthChange,
+                &user.username,
+                "Logout",
+                "Session terminated",
+            );
+        }
+    }
+    (StatusCode::OK, Json(serde_json::json!({ "success": true })))
 }
 
 async fn get_streams(
@@ -279,14 +420,13 @@ async fn get_stream_listeners(
         );
     }
 
-    let ch_opt = state
-        .settings
-        .read()
-        .unwrap()
-        .channels
-        .iter()
-        .find(|c| c.id == id)
-        .cloned();
+    let (ch_opt, default_pw) = {
+        let s = state.settings.read().unwrap();
+        (
+            s.channels.iter().find(|c| c.id == id).cloned(),
+            s.default_source_password.clone(),
+        )
+    };
     let Some(ch) = ch_opt else {
         return (
             StatusCode::NOT_FOUND,
@@ -294,7 +434,7 @@ async fn get_stream_listeners(
         );
     };
 
-    let listeners = state.monitor.get_listeners(&ch).await;
+    let listeners = state.monitor.get_listeners(&ch, &default_pw).await;
     (
         StatusCode::OK,
         Json(serde_json::json!({
@@ -368,7 +508,7 @@ async fn manage_streams(
             );
         };
         ch.id = Uuid::new_v4();
-        let pw = {
+        let (pw, settings_snapshot) = {
             let mut settings = state.settings.write().unwrap();
             let pw = if ch.use_default_password {
                 settings.default_source_password.clone()
@@ -376,9 +516,9 @@ async fn manage_streams(
                 ch.custom_password.clone()
             };
             settings.channels.push(ch.clone());
-            let _ = state.config.save_settings(&settings);
-            pw
+            (pw, settings.clone())
         };
+        let _ = state.config.save_settings(&settings_snapshot);
         state
             .audio_server
             .ensure_mount(&ch.mount_path, &pw, ch.enabled);
@@ -395,6 +535,102 @@ async fn manage_streams(
         );
     }
 
+    if payload.action == "edit" {
+        let Some(updated) = payload.channel else {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "error": "Missing channel payload." })),
+            );
+        };
+        let target_id = payload.id.unwrap_or(updated.id);
+
+        enum EditOutcome {
+            NotFound,
+            Updated {
+                channel: StreamChannel,
+                old_mount: String,
+                should_remove_old_mount: bool,
+                pw: String,
+                settings_snapshot: Box<AppSettings>,
+            },
+        }
+
+        let outcome = {
+            let mut settings = state.settings.write().unwrap();
+            let default_pw = settings.default_source_password.clone();
+            if let Some(pos) = settings.channels.iter().position(|c| c.id == target_id) {
+                let old_mount = settings.channels[pos].normalized_mount();
+                {
+                    let existing = &mut settings.channels[pos];
+                    existing.name = updated.name;
+                    existing.host = updated.host;
+                    existing.port = updated.port;
+                    existing.mount_path = updated.mount_path;
+                    existing.server_type = updated.server_type;
+                    existing.use_default_password = updated.use_default_password;
+                    existing.enabled = updated.enabled;
+                    if !updated.use_default_password && !updated.custom_password.is_empty() {
+                        existing.custom_password = updated.custom_password;
+                    }
+                }
+                let updated_ch = settings.channels[pos].clone();
+                let new_mount = updated_ch.normalized_mount();
+                let should_remove_old_mount = old_mount != new_mount
+                    && !settings
+                        .channels
+                        .iter()
+                        .any(|c| c.id != target_id && c.normalized_mount() == old_mount);
+                let pw = if updated_ch.use_default_password {
+                    default_pw
+                } else {
+                    updated_ch.custom_password.clone()
+                };
+                EditOutcome::Updated {
+                    channel: updated_ch,
+                    old_mount,
+                    should_remove_old_mount,
+                    pw,
+                    settings_snapshot: Box::new(settings.clone()),
+                }
+            } else {
+                EditOutcome::NotFound
+            }
+        };
+
+        return match outcome {
+            EditOutcome::NotFound => (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({ "error": "Channel not found." })),
+            ),
+            EditOutcome::Updated {
+                channel,
+                old_mount,
+                should_remove_old_mount,
+                pw,
+                settings_snapshot,
+            } => {
+                let _ = state.config.save_settings(&settings_snapshot);
+                if should_remove_old_mount {
+                    state.audio_server.remove_mount(&old_mount);
+                }
+                state
+                    .audio_server
+                    .ensure_mount(&channel.mount_path, &pw, channel.enabled);
+                state.audit.log(
+                    AuditCategory::ConfigChange,
+                    &channel.name,
+                    "Channel Modified",
+                    format!("Updated channel {} ({})", channel.name, channel.mount_path),
+                );
+                state.refresh_all().await;
+                (
+                    StatusCode::OK,
+                    Json(serde_json::json!({ "success": true, "channel": channel })),
+                )
+            }
+        };
+    }
+
     if payload.action == "delete" {
         let Some(target_id) = payload.id else {
             return (
@@ -402,17 +638,27 @@ async fn manage_streams(
                 Json(serde_json::json!({ "error": "Missing channel id." })),
             );
         };
-        let removed_name = {
+        let removed_info = {
             let mut settings = state.settings.write().unwrap();
             if let Some(pos) = settings.channels.iter().position(|c| c.id == target_id) {
                 let removed = settings.channels.remove(pos);
-                let _ = state.config.save_settings(&settings);
-                Some(removed.name)
+                let mount = removed.normalized_mount();
+                let mount_still_used = settings
+                    .channels
+                    .iter()
+                    .any(|c| c.normalized_mount() == mount);
+                Some((removed.name, mount, mount_still_used, settings.clone()))
             } else {
                 None
             }
         };
-        if let Some(name) = removed_name {
+        if let Some((name, mount, mount_still_used, settings_snapshot)) = removed_info {
+            let _ = state.config.save_settings(&settings_snapshot);
+            if !mount_still_used {
+                state.audio_server.remove_mount(&mount);
+            }
+            state.status_cache.write().unwrap().remove(&target_id);
+            state.history.remove_channel(target_id);
             state.audit.log(
                 AuditCategory::ChannelManagement,
                 &name,
@@ -480,7 +726,7 @@ async fn import_tinyice(
     match import_from_tinyice_json(&payload.json, "127.0.0.1") {
         Ok(res) => {
             let count = res.channels.len();
-            {
+            let settings_snapshot = {
                 let mut settings = state.settings.write().unwrap();
                 for ch in &res.channels {
                     let pw = settings.default_source_password.clone();
@@ -489,8 +735,9 @@ async fn import_tinyice(
                         .ensure_mount(&ch.mount_path, &pw, ch.enabled);
                     settings.channels.push(ch.clone());
                 }
-                let _ = state.config.save_settings(&settings);
-            }
+                settings.clone()
+            };
+            let _ = state.config.save_settings(&settings_snapshot);
             state.refresh_all().await;
             (
                 StatusCode::OK,
@@ -501,5 +748,151 @@ async fn import_tinyice(
             StatusCode::BAD_REQUEST,
             Json(serde_json::json!({ "error": e })),
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::RemotePermissions;
+    use axum::http::HeaderValue;
+
+    fn test_state() -> Arc<AppState> {
+        let settings = AppSettings::default();
+        let audio_server = AudioStreamServer::new(String::new(), String::new(), vec![]);
+        let monitor = Arc::new(StreamMonitorService::new(Arc::clone(&audio_server), 11154));
+        Arc::new(AppState {
+            settings: RwLock::new(settings),
+            status_cache: RwLock::new(HashMap::new()),
+            sessions: RwLock::new(HashMap::new()),
+            rate_limiter: RateLimiterService::new(5, 60),
+            audit: AuditLogService::new(),
+            history: StreamHistoryService::new(),
+            monitor,
+            audio_server,
+            config: ConfigStorageService::new(std::env::temp_dir().join("rtsas_api_unit.json")),
+        })
+    }
+
+    #[test]
+    fn test_web_ui_has_no_inner_html_or_default_credentials() {
+        let html = include_str!("web_ui.html");
+        assert!(!html.contains("innerHTML"));
+        assert!(!html.contains("hackme"));
+        assert!(html.contains("startEditChannel"));
+    }
+
+    #[test]
+    fn test_cors_origin_predicate_rejects_untrusted_origins() {
+        let settings = AppSettings::default();
+        let allowed = build_allowed_origins(&settings);
+        assert!(is_allowed_origin("http://localhost:8080", &allowed));
+        assert!(is_allowed_origin("https://stream.radiotedu.com", &allowed));
+        assert!(!is_allowed_origin("https://evil.example", &allowed));
+    }
+
+    #[test]
+    fn test_session_auth_and_logout_revocation() {
+        let state = test_state();
+        let token = generate_session_token();
+        let user = RemoteUser {
+            id: Uuid::new_v4(),
+            username: "admin".to_string(),
+            password_hash: "h".to_string(),
+            role_name: "SuperAdmin".to_string(),
+            is_active: true,
+            permissions: RemotePermissions::super_admin(),
+            created_at: Utc::now(),
+        };
+        state
+            .sessions
+            .write()
+            .unwrap()
+            .insert(token.clone(), (user, Utc::now() + Duration::hours(1)));
+
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "authorization",
+            HeaderValue::from_str(&format!("Bearer {}", token)).unwrap(),
+        );
+        assert!(state.authenticate(&headers).is_some());
+
+        // Simulate logout revocation
+        let extracted = AppState::extract_bearer_token(&headers).unwrap();
+        state.sessions.write().unwrap().remove(&extracted);
+        assert!(state.authenticate(&headers).is_none());
+    }
+
+    #[test]
+    fn test_resolve_ip_honors_trusted_proxies_strictly() {
+        let state = test_state();
+        let peer: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert("x-forwarded-for", HeaderValue::from_static("203.0.113.55"));
+
+        // Default trusted_proxies contains 127.0.0.1 -> trusts header
+        assert_eq!(state.resolve_ip(peer, &headers), "203.0.113.55");
+
+        // Removing 127.0.0.1 from trusted_proxies disables forwarding header trust
+        state.settings.write().unwrap().trusted_proxies.clear();
+        assert_eq!(state.resolve_ip(peer, &headers), "127.0.0.1");
+    }
+
+    #[test]
+    fn test_delete_cleans_mount_and_status_cache() {
+        let state = test_state();
+        let ch_id = Uuid::new_v4();
+        state.audio_server.ensure_mount("/temp", "pw", true);
+        state
+            .status_cache
+            .write()
+            .unwrap()
+            .insert(ch_id, StreamStatus::offline(ch_id, "Online", 0));
+
+        assert!(state.audio_server.remove_mount("/temp"));
+        state.status_cache.write().unwrap().remove(&ch_id);
+        state.history.remove_channel(ch_id);
+
+        assert!(state.audio_server.get_mount_status(ch_id, "/temp").is_none());
+        assert!(!state.status_cache.read().unwrap().contains_key(&ch_id));
+    }
+
+    #[tokio::test]
+    async fn test_refresh_all_polls_multiple_channels_concurrently() {
+        let state = test_state();
+        state.audio_server.ensure_mount("/local1", "pw", true);
+
+        let mut ch1 = StreamChannel {
+            id: Uuid::new_v4(),
+            name: "Local 1".to_string(),
+            host: "127.0.0.1".to_string(),
+            port: 11154,
+            mount_path: "/local1".to_string(),
+            server_type: crate::models::ServerType::Auto,
+            use_default_password: true,
+            custom_password: String::new(),
+            enabled: true,
+            created_at: Utc::now(),
+        };
+        let mut ch2 = ch1.clone();
+        ch2.id = Uuid::new_v4();
+        ch2.name = "Disabled 2".to_string();
+        ch2.enabled = false;
+        let mut ch3 = ch1.clone();
+        ch3.id = Uuid::new_v4();
+        ch3.name = "Disabled 3".to_string();
+        ch3.enabled = false;
+
+        ch1.mount_path = "/local1".to_string();
+        state.settings.write().unwrap().channels = vec![ch1.clone(), ch2.clone(), ch3.clone()];
+
+        state.refresh_all().await;
+
+        let cache = state.status_cache.read().unwrap();
+        assert_eq!(cache.len(), 3);
+        assert!(cache.contains_key(&ch1.id));
+        assert!(cache.contains_key(&ch2.id));
+        assert!(cache.contains_key(&ch3.id));
+        assert_eq!(state.history.get_24h_history(ch1.id).len(), 1);
     }
 }

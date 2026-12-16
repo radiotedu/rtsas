@@ -21,10 +21,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\rust\tinyiceconfigimporter-rs\cs\TinyiceconfigimporterRs.cs" Link="Rust\TinyiceconfigimporterRs.cs" />
-    <None Include="..\rust\tinyiceconfigimporter-rs\cs\libtinyiceconfigimporter_rs.dylib" Condition="Exists('..\rust\tinyiceconfigimporter-rs\cs\libtinyiceconfigimporter_rs.dylib')" CopyToOutputDirectory="PreserveNewest" Link="libtinyiceconfigimporter_rs.dylib" />
-    <None Include="..\rust\tinyiceconfigimporter-rs\cs\libtinyiceconfigimporter_rs.so" Condition="Exists('..\rust\tinyiceconfigimporter-rs\cs\libtinyiceconfigimporter_rs.so')" CopyToOutputDirectory="PreserveNewest" Link="libtinyiceconfigimporter_rs.so" />
-    <None Include="..\rust\tinyiceconfigimporter-rs\cs\tinyiceconfigimporter_rs.dll" Condition="Exists('..\rust\tinyiceconfigimporter-rs\cs\tinyiceconfigimporter_rs.dll')" CopyToOutputDirectory="PreserveNewest" Link="tinyiceconfigimporter_rs.dll" />
+    <None Include="..\rust\services-tinyiceconfigimporter-rs\cs\libservices_tinyiceconfigimporter_rs.dylib" Condition="Exists('..\rust\services-tinyiceconfigimporter-rs\cs\libservices_tinyiceconfigimporter_rs.dylib') And ('$(RuntimeIdentifier)' == '' Or $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('osx')))" CopyToOutputDirectory="PreserveNewest" Link="libservices_tinyiceconfigimporter_rs.dylib" />
+    <None Include="..\rust\services-tinyiceconfigimporter-rs\cs\libservices_tinyiceconfigimporter_rs.so" Condition="Exists('..\rust\services-tinyiceconfigimporter-rs\cs\libservices_tinyiceconfigimporter_rs.so') And ('$(RuntimeIdentifier)' == '' Or $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux')))" CopyToOutputDirectory="PreserveNewest" Link="libservices_tinyiceconfigimporter_rs.so" />
+    <None Include="..\rust\services-tinyiceconfigimporter-rs\cs\services_tinyiceconfigimporter_rs.dll" Condition="Exists('..\rust\services-tinyiceconfigimporter-rs\cs\services_tinyiceconfigimporter_rs.dll') And ('$(RuntimeIdentifier)' == '' Or $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win')))" CopyToOutputDirectory="PreserveNewest" Link="services_tinyiceconfigimporter_rs.dll" />
   </ItemGroup>
 
 </Project>

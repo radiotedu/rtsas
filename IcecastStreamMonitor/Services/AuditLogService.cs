@@ -156,11 +156,21 @@ public class AuditLogService
         {
             lock (_lock)
             {
+                var dir = Path.GetDirectoryName(_storagePath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
                 var json = JsonSerializer.Serialize(_entries, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(_storagePath, json);
+                var tempPath = _storagePath + ".tmp";
+                File.WriteAllText(tempPath, json);
+                File.Move(tempPath, _storagePath, overwrite: true);
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[AuditLogService] Failed to save logs: {ex.Message}");
+        }
     }
 
     private void LoadLogs()
@@ -177,6 +187,9 @@ public class AuditLogService
                 }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[AuditLogService] Failed to load logs: {ex.Message}");
+        }
     }
 }

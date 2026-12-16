@@ -7,14 +7,64 @@ public static class SecurityHelper
 {
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("IcecastStreamMonitor-Secure-Entropy-v1");
     private static readonly byte[] AesMasterSalt = Encoding.UTF8.GetBytes("RTSAS-AES-GCM-StorageKey-Salt-v1");
+    private static readonly object LocalKeyLock = new();
+    private static byte[]? _cachedLocalKey;
 
     private static byte[] GetAesKey()
     {
         var envKey = Environment.GetEnvironmentVariable("RTSAS_SECRET_KEY");
-        var seed = !string.IsNullOrWhiteSpace(envKey)
-            ? envKey
-            : Environment.MachineName + ":RTSAS-RadioTEDU-SecretKey";
+        if (!string.IsNullOrWhiteSpace(envKey))
+        {
+            return Rfc2898DeriveBytes.Pbkdf2(
+                envKey,
+                AesMasterSalt,
+                iterations: 50_000,
+                hashAlgorithm: HashAlgorithmName.SHA256,
+                outputLength: 32);
+        }
 
+        lock (LocalKeyLock)
+        {
+            if (_cachedLocalKey != null)
+                return _cachedLocalKey;
+
+            var baseDir = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            if (string.IsNullOrWhiteSpace(baseDir))
+                baseDir = Path.GetTempPath();
+
+            var appFolder = Path.Combine(baseDir, "IcecastStreamMonitor");
+            Directory.CreateDirectory(appFolder);
+            var keyPath = Path.Combine(appFolder, ".secret.key");
+
+            if (File.Exists(keyPath))
+            {
+                var existing = File.ReadAllBytes(keyPath);
+                if (existing.Length == 32)
+                {
+                    _cachedLocalKey = existing;
+                    return _cachedLocalKey;
+                }
+            }
+
+            var generated = RandomNumberGenerator.GetBytes(32);
+            File.WriteAllBytes(keyPath, generated);
+            if (!OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    File.SetUnixFileMode(keyPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                }
+                catch { }
+            }
+
+            _cachedLocalKey = generated;
+            return _cachedLocalKey;
+        }
+    }
+
+    private static byte[] GetLegacyMachineKey()
+    {
+        var seed = Environment.MachineName + ":RTSAS-RadioTEDU-SecretKey";
         return Rfc2898DeriveBytes.Pbkdf2(
             seed,
             AesMasterSalt,
@@ -62,9 +112,9 @@ public static class SecurityHelper
 
             return $"ENC:GCM:{Convert.ToBase64String(nonce)}:{Convert.ToBase64String(tag)}:{Convert.ToBase64String(cipherBytes)}";
         }
-        catch
+        catch (Exception ex)
         {
-            return plainText;
+            throw new CryptographicException("Failed to encrypt secret value.", ex);
         }
     }
 
@@ -96,9 +146,18 @@ public static class SecurityHelper
                     var plainBytes = new byte[ciphertext.Length];
 
                     var key = GetAesKey();
-                    using var aes = new AesGcm(key, 16);
-                    aes.Decrypt(nonce, ciphertext, tag, plainBytes);
-                    return Encoding.UTF8.GetString(plainBytes);
+                    try
+                    {
+                        using var aes = new AesGcm(key, 16);
+                        aes.Decrypt(nonce, ciphertext, tag, plainBytes);
+                        return Encoding.UTF8.GetString(plainBytes);
+                    }
+                    catch (CryptographicException) when (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RTSAS_SECRET_KEY")))
+                    {
+                        using var legacyAes = new AesGcm(GetLegacyMachineKey(), 16);
+                        legacyAes.Decrypt(nonce, ciphertext, tag, plainBytes);
+                        return Encoding.UTF8.GetString(plainBytes);
+                    }
                 }
             }
             catch

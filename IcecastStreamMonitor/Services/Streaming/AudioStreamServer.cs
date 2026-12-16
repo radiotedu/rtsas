@@ -629,13 +629,16 @@ public class AudioStreamServer
             foreach (var m in _mounts.Values)
             {
                 var badge = m.IsOnline ? "<span class=\"badge-online\">ONLINE</span>" : (m.IsInGracePeriod ? "<span class=\"badge-online\" style=\"background: #854d0e; color: #fde047;\">GRACE PERIOD</span>" : "<span class=\"badge-offline\">OFFLINE</span>");
+                var safeMount = System.Net.WebUtility.HtmlEncode(m.MountPath);
+                var safeTitle = System.Net.WebUtility.HtmlEncode(m.StreamTitle);
+                var safeContentType = System.Net.WebUtility.HtmlEncode(m.ContentType);
                 sb.AppendLine("          <tr>");
-                sb.AppendLine($"            <td><a href=\"{m.MountPath}\" target=\"_blank\">{m.MountPath}</a></td>");
+                sb.AppendLine($"            <td><a href=\"{safeMount}\" target=\"_blank\">{safeMount}</a></td>");
                 sb.AppendLine($"            <td>{badge}</td>");
                 sb.AppendLine($"            <td>{m.ConcurrentListeners} (Peak: {m.PeakListeners})</td>");
                 sb.AppendLine($"            <td>{m.BitRateKbps} kbps</td>");
-                sb.AppendLine($"            <td>{System.Security.SecurityElement.Escape(m.StreamTitle)}</td>");
-                sb.AppendLine($"            <td>{m.ContentType}</td>");
+                sb.AppendLine($"            <td>{safeTitle}</td>");
+                sb.AppendLine($"            <td>{safeContentType}</td>");
                 sb.AppendLine("          </tr>");
             }
         }

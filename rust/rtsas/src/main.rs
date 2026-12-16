@@ -10,6 +10,7 @@ mod rate_limiter;
 mod security;
 mod streaming;
 mod tinyice;
+mod webhook;
 
 use crate::api::{build_router, AppState};
 use crate::audit::AuditLogService;
@@ -19,8 +20,10 @@ use crate::models::AuditCategory;
 use crate::monitor::StreamMonitorService;
 use crate::rate_limiter::RateLimiterService;
 use crate::streaming::AudioStreamServer;
+use crate::webhook::WebhookService;
 use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::path::Path;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use tracing::info;
@@ -38,13 +41,35 @@ async fn main() {
     info!("  RADIOTEDU Stream Audio Server (Pure Rust)");
     info!("==================================================");
 
-    let config_service = ConfigStorageService::new(ConfigStorageService::default_path());
+    let config_path = ConfigStorageService::default_path();
+    let data_dir = config_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let history_path = data_dir.join("history_24h.json");
+    let audit_path = data_dir.join("audit_logs.json");
+
+    let config_service = ConfigStorageService::new(config_path);
     let settings = config_service.load_settings();
+
+    let admin_pw = if !settings.master_admin_password_hash.is_empty() {
+        settings.master_admin_password_hash.clone()
+    } else {
+        settings.master_admin_password.clone()
+    };
 
     let audio_server = AudioStreamServer::new(
         settings.default_source_password.clone(),
-        settings.master_admin_password.clone(),
+        admin_pw,
         settings.trusted_proxies.clone(),
+    );
+
+    let webhook = WebhookService::new(settings.webhook_url.clone());
+    audio_server.configure_broadcast_engine(
+        settings.reconnect_grace_period_seconds,
+        settings.dead_air_detection_enabled,
+        settings.dead_air_timeout_seconds,
+        Some(webhook),
     );
 
     for ch in &settings.channels {
@@ -81,8 +106,8 @@ async fn main() {
         status_cache: RwLock::new(HashMap::new()),
         sessions: RwLock::new(HashMap::new()),
         rate_limiter: RateLimiterService::new(max_failed, 60),
-        audit: AuditLogService::new(),
-        history: StreamHistoryService::new(),
+        audit: AuditLogService::with_path(audit_path),
+        history: StreamHistoryService::with_path(history_path),
         monitor,
         audio_server,
         config: config_service,
@@ -104,6 +129,7 @@ async fn main() {
         }
     });
 
+    let shutdown_state = Arc::clone(&state);
     let app = build_router(state);
     let addr = SocketAddr::from(([0, 0, 0, 0], remote_port));
     info!("Web UI & Remote API listening on http://localhost:{}", remote_port);
@@ -116,8 +142,9 @@ async fn main() {
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .with_graceful_shutdown(async {
+    .with_graceful_shutdown(async move {
         let _ = tokio::signal::ctrl_c().await;
+        shutdown_state.history.save_history();
         info!("Shutting down RTSAS...");
     })
     .await

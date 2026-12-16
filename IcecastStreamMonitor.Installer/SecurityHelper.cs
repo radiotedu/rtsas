@@ -18,9 +18,9 @@ public static class SecurityHelper
             var cipherBytes = ProtectedData.Protect(plainBytes, Entropy, DataProtectionScope.CurrentUser);
             return "ENC:" + Convert.ToBase64String(cipherBytes);
         }
-        catch
+        catch (Exception ex)
         {
-            return "ENC:" + Convert.ToBase64String(Encoding.UTF8.GetBytes(plainText));
+            throw new CryptographicException("Failed to encrypt secret using DPAPI.", ex);
         }
     }
 

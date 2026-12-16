@@ -53,9 +53,9 @@
 <div id="loginView" class="container">
   <div class="card login-box stack">
     <h2>Sign In</h2>
-    <p class="muted">Default credentials: <b>admin</b> / <b>hackme</b></p>
-    <input id="username" placeholder="Username" value="admin" />
-    <input id="password" type="password" placeholder="Password" value="hackme" />
+    <p class="muted">Enter your administrator credentials to manage streams.</p>
+    <input id="username" placeholder="Username" autocomplete="username" />
+    <input id="password" type="password" placeholder="Password" autocomplete="current-password" />
     <button onclick="login()">Sign In</button>
     <div id="loginError" class="error"></div>
   </div>
@@ -84,13 +84,14 @@
   </div>
 
   <div id="tab-add" class="card hidden">
-    <h3 style="margin-bottom: 12px;">Add Stream Channel</h3>
+    <h3 id="channelFormTitle" style="margin-bottom: 12px;">Add Stream Channel</h3>
     <div class="row">
       <input id="chName" placeholder="Channel Name (e.g. RadioTEDU HQ)" />
       <input id="chHost" placeholder="Host" value="127.0.0.1" />
       <input id="chPort" type="number" placeholder="Port" value="11154" style="width:100px;" />
       <input id="chMount" placeholder="Mount (e.g. /live)" value="/live" />
-      <button onclick="addChannel()">Add Channel</button>
+      <button id="channelSubmitBtn" onclick="saveChannel()">Add Channel</button>
+      <button id="channelCancelBtn" class="secondary hidden" onclick="cancelEdit()">Cancel</button>
     </div>
   </div>
 
@@ -106,6 +107,7 @@
 <script>
 let token = localStorage.getItem('rtsas_token') || '';
 let pollTimer = null;
+let editingChannelId = null;
 
 async function api(path, opts = {}) {
   const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
@@ -132,7 +134,10 @@ async function login() {
   }
 }
 
-function logout() {
+async function logout() {
+  if (token) {
+    await api('/auth/logout', { method: 'POST' }).catch(() => {});
+  }
   token = '';
   localStorage.removeItem('rtsas_token');
   if (pollTimer) clearInterval(pollTimer);
@@ -153,18 +158,54 @@ async function loadStreams() {
   try {
     const data = await api('/streams');
     const tbody = document.getElementById('streamsBody');
-    tbody.innerHTML = '';
+    tbody.replaceChildren();
     for (const s of data.streams) {
       const tr = document.createElement('tr');
-      tr.innerHTML = `
-        <td><span class="pill ${s.isOnline ? 'online' : 'offline'}">${s.isOnline ? 'ONLINE' : 'OFFLINE'}</span></td>
-        <td><b>${s.name}</b><div class="muted">${s.host}:${s.port}</div></td>
-        <td><code>${s.mountPath}</code></td>
-        <td>${s.concurrentListeners} <span class="muted">(peak ${s.peakListeners})</span></td>
-        <td>${s.audioFormat || '-'} / ${s.bitRateKbps} kbps</td>
-        <td>${s.streamTitle || s.statusMessage || '-'}</td>
-        <td><button class="danger" onclick="deleteChannel('${s.id}')">Delete</button></td>
-      `;
+
+      const tdStatus = document.createElement('td');
+      const pill = document.createElement('span');
+      pill.className = 'pill ' + (s.isOnline ? 'online' : 'offline');
+      pill.textContent = s.isOnline ? 'ONLINE' : 'OFFLINE';
+      tdStatus.appendChild(pill);
+
+      const tdChannel = document.createElement('td');
+      const bName = document.createElement('b');
+      bName.textContent = s.name ?? '';
+      const divHost = document.createElement('div');
+      divHost.className = 'muted';
+      divHost.textContent = `${s.host ?? ''}:${s.port ?? ''}`;
+      tdChannel.append(bName, divHost);
+
+      const tdMount = document.createElement('td');
+      const codeMount = document.createElement('code');
+      codeMount.textContent = s.mountPath ?? '';
+      tdMount.appendChild(codeMount);
+
+      const tdListeners = document.createElement('td');
+      const peakSpan = document.createElement('span');
+      peakSpan.className = 'muted';
+      peakSpan.textContent = `(peak ${s.peakListeners ?? 0})`;
+      tdListeners.append(document.createTextNode(`${s.concurrentListeners ?? 0} `), peakSpan);
+
+      const tdFormat = document.createElement('td');
+      tdFormat.textContent = `${s.audioFormat || '-'} / ${s.bitRateKbps ?? 0} kbps`;
+
+      const tdTitle = document.createElement('td');
+      tdTitle.textContent = s.streamTitle || s.statusMessage || '-';
+
+      const tdActions = document.createElement('td');
+      tdActions.className = 'row';
+      const editBtn = document.createElement('button');
+      editBtn.className = 'secondary';
+      editBtn.textContent = 'Edit';
+      editBtn.addEventListener('click', () => startEditChannel(s));
+      const delBtn = document.createElement('button');
+      delBtn.className = 'danger';
+      delBtn.textContent = 'Delete';
+      delBtn.addEventListener('click', () => deleteChannel(s.id));
+      tdActions.append(editBtn, delBtn);
+
+      tr.append(tdStatus, tdChannel, tdMount, tdListeners, tdFormat, tdTitle, tdActions);
       tbody.appendChild(tr);
     }
     document.getElementById('lastUpdated').textContent = 'Updated: ' + new Date().toLocaleTimeString();
@@ -178,7 +219,31 @@ async function refreshNow() {
   await loadStreams();
 }
 
-async function addChannel() {
+function startEditChannel(s) {
+  editingChannelId = s.id;
+  document.getElementById('channelFormTitle').textContent = 'Edit Stream Channel';
+  document.getElementById('channelSubmitBtn').textContent = 'Save Changes';
+  document.getElementById('channelCancelBtn').classList.remove('hidden');
+  document.getElementById('chName').value = s.name || '';
+  document.getElementById('chHost').value = s.host || '127.0.0.1';
+  document.getElementById('chPort').value = s.port || 11154;
+  document.getElementById('chMount').value = s.mountPath || '/live';
+  showTab('add', document.querySelectorAll('.tab')[1]);
+}
+
+function cancelEdit() {
+  editingChannelId = null;
+  document.getElementById('channelFormTitle').textContent = 'Add Stream Channel';
+  document.getElementById('channelSubmitBtn').textContent = 'Add Channel';
+  document.getElementById('channelCancelBtn').classList.add('hidden');
+  document.getElementById('chName').value = '';
+  document.getElementById('chHost').value = '127.0.0.1';
+  document.getElementById('chPort').value = 11154;
+  document.getElementById('chMount').value = '/live';
+  showTab('streams', document.querySelector('.tab'));
+}
+
+async function saveChannel() {
   const ch = {
     name: document.getElementById('chName').value.trim() || 'New Stream',
     host: document.getElementById('chHost').value.trim() || '127.0.0.1',
@@ -186,9 +251,15 @@ async function addChannel() {
     mountPath: document.getElementById('chMount').value.trim() || '/stream',
     enabled: true
   };
-  await api('/streams/manage', { method: 'POST', body: JSON.stringify({ action: 'add', channel: ch }) });
+  if (editingChannelId) {
+    ch.id = editingChannelId;
+    await api('/streams/manage', { method: 'POST', body: JSON.stringify({ action: 'edit', id: editingChannelId, channel: ch }) });
+    cancelEdit();
+  } else {
+    await api('/streams/manage', { method: 'POST', body: JSON.stringify({ action: 'add', channel: ch }) });
+    showTab('streams', document.querySelector('.tab'));
+  }
   await loadStreams();
-  showTab('streams', document.querySelector('.tab'));
 }
 
 async function deleteChannel(id) {
@@ -199,10 +270,21 @@ async function deleteChannel(id) {
 async function loadAudit() {
   const data = await api('/audit');
   const tbody = document.getElementById('auditBody');
-  tbody.innerHTML = '';
+  tbody.replaceChildren();
   for (const l of data.logs) {
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td>${new Date(l.timestamp).toLocaleString()}</td><td>${l.category}</td><td>${l.channelName}</td><td>${l.action}</td><td>${l.details}</td>`;
+    const cells = [
+      new Date(l.timestamp).toLocaleString(),
+      l.category ?? '',
+      l.channelName ?? '',
+      l.action ?? '',
+      l.details ?? ''
+    ];
+    for (const text of cells) {
+      const td = document.createElement('td');
+      td.textContent = String(text);
+      tr.appendChild(td);
+    }
     tbody.appendChild(tr);
   }
 }

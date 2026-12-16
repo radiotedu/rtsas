@@ -108,7 +108,7 @@ graph TB
   - Async Icecast-compatible streaming server (`SOURCE`/`PUT` ingest, `GET` listeners with `Icy-MetaData: 1` injection, `/status-json.xsl`, `/admin/metadata`, and `TrustedProxies` IP resolution) on port `11154`.
   - Full Remote Control REST API (`/api/auth/login`, `/api/streams`, `/api/streams/:id/history`, `/api/streams/:id/listeners`, `/api/streams/refresh`, `/api/streams/manage`, `/api/audit`, `/api/import/tinyice`) with PBKDF2-SHA256 authentication and sliding-window login rate limiting on port `8080`.
   - Embedded dark-mode Web UI served directly at `http://localhost:8080` (zero external runtime dependencies).
-- **Integrated Rust FFI Crates (.NET Projects)**: Core parsing, formatting, metadata, and security routines in `IcecastStreamMonitor` and `IcecastStreamMonitor.Installer` delegate directly to gated native Rust libraries (`audioformathelper-rs`, `securityhelper-rs`, `streaming-rs`, `streammonitorservice-rs`, `updateservice-rs`, `services-tinyiceconfigimporter-rs`, and `tinyiceconfigimporter-rs`).
+- **Integrated Rust FFI Crates (.NET Projects)**: Core parsing, formatting, metadata, and security routines in `IcecastStreamMonitor` and `IcecastStreamMonitor.Installer` delegate directly to gated native Rust libraries (`audioformathelper-rs`, `securityhelper-rs`, `streaming-rs`, `streammonitorservice-rs`, `updateservice-rs`, and `services-tinyiceconfigimporter-rs`).
 
 ---
 
@@ -247,8 +247,7 @@ rtsas/
 │   ├── streaming-rs/                 # ICY Metadata Frame Injection FFI Crate
 │   ├── streammonitorservice-rs/      # Icecast/Shoutcast XML Listener Parser FFI Crate
 │   ├── updateservice-rs/             # Version Comparison FFI Crate
-│   ├── services-tinyiceconfigimporter-rs/ # Main App TinyIce Channel Formatter FFI Crate
-│   └── tinyiceconfigimporter-rs/     # Installer TinyIce Channel Formatter FFI Crate
+│   └── services-tinyiceconfigimporter-rs/ # TinyIce Channel Formatter FFI Crate (Shared by App & Installer)
 ├── .github/workflows/               # GitHub Actions CI/CD Release Pipeline
 ├── ARCHITECTURE.md                  # Comprehensive Technical Architecture & Design Document
 ├── CONTRIBUTING.md                  # Contribution Guidelines & Code Standards
@@ -263,7 +262,7 @@ rtsas/
 
 <p align="center">
   <img src="assets/branding/radiotedu.png" width="520" alt="RadioTEDU logo"><br><br>
-  <img src="assets/branding/rtai.png" width="330" alt="RTAI logo">
+  <img src="assets/branding/rtai.png" width="330" alt="RTAI logochan">
 </p>
 
 RTSAS uses the RadioTEDU broadcast-signal mark to identify it as part of the same open-source radio and AI tooling family.

@@ -41,6 +41,7 @@ public class ConfigStorageService
                 {
                     settings.Channels ??= new List<StreamChannel>();
                     settings.RemoteUsers ??= new List<RemoteUser>();
+                    settings.TrustedProxies ??= new List<string> { "127.0.0.1", "::1", "localhost" };
 
                     // Decrypt encrypted password fields
                     settings.DefaultPassword = SecurityHelper.DecryptSecret(settings.DefaultPassword);
@@ -117,7 +118,12 @@ public class ConfigStorageService
                 DefaultSourcePassword = SecurityHelper.EncryptSecret(settings.DefaultSourcePassword),
                 StreamingServerEnabled = settings.StreamingServerEnabled,
                 StreamingServerPort = settings.StreamingServerPort,
-                TrustedProxies = new List<string>(settings.TrustedProxies),
+                TrustedProxies = settings.TrustedProxies != null ? new List<string>(settings.TrustedProxies) : new List<string>(),
+                ReconnectGracePeriodSeconds = settings.ReconnectGracePeriodSeconds,
+                WebhookUrl = settings.WebhookUrl,
+                DeadAirDetectionEnabled = settings.DeadAirDetectionEnabled,
+                DeadAirTimeoutSeconds = settings.DeadAirTimeoutSeconds,
+                MaxFailedLoginAttempts = settings.MaxFailedLoginAttempts,
                 PollingIntervalSeconds = settings.PollingIntervalSeconds,
                 RequestTimeoutSeconds = settings.RequestTimeoutSeconds,
                 AutoRefreshEnabled = settings.AutoRefreshEnabled,
@@ -137,6 +143,8 @@ public class ConfigStorageService
                 Channels = settings.Channels.Select(c =>
                 {
                     var chClone = c.Clone();
+                    chClone.Id = c.Id;
+                    chClone.CreatedAt = c.CreatedAt;
                     chClone.CustomPassword = SecurityHelper.EncryptSecret(c.CustomPassword);
                     return chClone;
                 }).ToList(),
