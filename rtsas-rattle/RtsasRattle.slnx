@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/RtsasRattle.App/RtsasRattle.App.csproj" />
+  <Project Path="src/RtsasRattle.Tests/RtsasRattle.Tests.csproj" />
+</Solution>

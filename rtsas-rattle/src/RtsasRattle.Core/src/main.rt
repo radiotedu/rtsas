@@ -1,0 +1,928 @@
+// RTSAS Rattle Edition - pure decision core.
+//
+// Rattle owns the deterministic policy used by the Windows host:
+// mount normalization and aliases, audio profile selection, ICY metadata
+// framing, trusted-proxy / listener admission, RBAC decisions, channel
+// validation, monitoring probe order, CSV safety, and TinyIce naming.
+//
+// This crate is deliberately pure. It performs no network, filesystem,
+// clock, environment or random access. The .NET host owns sockets, UI,
+// persistence and cryptography and sends one tab-separated request per line.
+//
+// Protocol: "ok\t<payload>" or "error\t<message>". Binary/text values that
+// may contain arbitrary Unicode or tabs are passed as lowercase hex UTF-8.
+
+#![dialect(Rust)]
+
+use std::io::{self, BufRead};
+
+const MAX_MOUNT_LEN: usize = 255;
+const MAX_HEADER_LEN: usize = 200;
+const MAX_TITLE_BYTES: usize = 4080;
+
+fn parse_i64(text: &str, name: &str) -> Result<i64, String> {
+    match text.parse::<i64>() {
+        Ok(value) => Ok(value),
+        Err(_) => Err(format!("invalid {}: {}", name, text)),
+    }
+}
+
+fn hex_digit(value: u8) -> Result<u8, String> {
+    if value >= b'0' && value <= b'9' {
+        Ok(value - b'0')
+    } else if value >= b'a' && value <= b'f' {
+        Ok(value - b'a' + 10)
+    } else if value >= b'A' && value <= b'F' {
+        Ok(value - b'A' + 10)
+    } else {
+        Err("invalid hex digit".to_string())
+    }
+}
+
+fn hex_decode(text: &str) -> Result<Vec<u8>, String> {
+    let bytes = text.as_bytes();
+    if bytes.len() % 2 != 0 {
+        return Err("hex input must have an even length".to_string());
+    }
+    let mut result: Vec<u8> = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        let hi = hex_digit(bytes[index])?;
+        let lo = hex_digit(bytes[index + 1])?;
+        result.push(hi * 16 + lo);
+        index += 2;
+    }
+    Ok(result)
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    let mut result = String::new();
+    for byte in bytes {
+        let hi = byte / 16;
+        let lo = byte % 16;
+        result.push(char::from_digit(hi as u32, 16).unwrap());
+        result.push(char::from_digit(lo as u32, 16).unwrap());
+    }
+    result
+}
+
+fn decode_text(text: &str, name: &str) -> Result<String, String> {
+    let bytes = hex_decode(text)?;
+    match String::from_utf8(bytes) {
+        Ok(value) => Ok(value),
+        Err(_) => Err(format!("{} is not valid UTF-8", name)),
+    }
+}
+
+fn field_text(fields: &[&str], index: usize, name: &str) -> Result<String, String> {
+    let text = fields
+        .get(index)
+        .copied()
+        .ok_or_else(|| format!("missing {}", name))?;
+    decode_text(text, name)
+}
+
+fn field_i64(fields: &[&str], index: usize, name: &str) -> Result<i64, String> {
+    let text = fields
+        .get(index)
+        .copied()
+        .ok_or_else(|| format!("missing {}", name))?;
+    parse_i64(text, name)
+}
+
+fn ascii_lower(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        out.push(c.to_ascii_lowercase());
+    }
+    out
+}
+
+fn ascii_upper(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        out.push(c.to_ascii_uppercase());
+    }
+    out
+}
+
+fn title_case(text: &str) -> String {
+    let mut out = String::new();
+    let mut first = true;
+    for c in text.chars() {
+        if first {
+            out.push(c.to_ascii_uppercase());
+            first = false;
+        } else {
+            out.push(c.to_ascii_lowercase());
+        }
+    }
+    out
+}
+
+fn strip_single_quotes(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        if c != '\'' {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn has_suffix(text: &str, suffix: &str) -> bool {
+    text.ends_with(suffix)
+}
+
+fn normalize_mount(text: &str) -> Result<String, String> {
+    let mut base = text.trim().split('?').next().unwrap_or("");
+    base = base.split('#').next().unwrap_or("");
+    if base.is_empty() {
+        return Ok("/live".to_string());
+    }
+    if base.len() > MAX_MOUNT_LEN {
+        return Err("mount path is too long".to_string());
+    }
+    let mut out = String::new();
+    let mut last_slash = false;
+    for c in base.chars() {
+        if c == '?' || c == '#' {
+            break;
+        }
+        if c.is_ascii_control() || c.is_ascii_whitespace() {
+            return Err("mount path contains whitespace or control characters".to_string());
+        }
+        if c == '/' {
+            if !last_slash {
+                out.push('/');
+            }
+            last_slash = true;
+        } else {
+            out.push(c);
+            last_slash = false;
+        }
+    }
+    if !out.starts_with('/') {
+        let mut prefixed = String::new();
+        prefixed.push('/');
+        prefixed.push_str(&out);
+        out = prefixed;
+    }
+    if out.len() > 1 && out.ends_with('/') {
+        let trimmed = out.trim_end_matches('/');
+        out = if trimmed.is_empty() {
+            "/".to_string()
+        } else {
+            trimmed.to_string()
+        };
+    }
+    if out.is_empty() {
+        out.push('/');
+    }
+    Ok(out)
+}
+
+fn strip_audio_extension(path: &str) -> String {
+    let lower = ascii_lower(path);
+    let mut index = 0;
+    while index < 6 {
+        let ext = match index {
+            0 => ".mp3",
+            1 => ".ogg",
+            2 => ".opus",
+            3 => ".aac",
+            4 => ".flac",
+            _ => ".wav",
+        };
+        if has_suffix(&lower, ext) {
+            let cut = path.len() - ext.len();
+            let pair = path.split_at(cut);
+            return pair.0.to_string();
+        }
+        index += 1;
+    }
+    path.to_string()
+}
+
+fn detect_content_type(mount: &str) -> String {
+    let lower = ascii_lower(mount);
+    if has_suffix(&lower, ".ogg") {
+        return "audio/ogg".to_string();
+    }
+    if has_suffix(&lower, ".opus") {
+        return "audio/ogg".to_string();
+    }
+    if has_suffix(&lower, ".flac") {
+        return "audio/flac".to_string();
+    }
+    if has_suffix(&lower, ".aac") {
+        return "audio/aac".to_string();
+    }
+    "audio/mpeg".to_string()
+}
+
+fn base_mime(value: &str) -> String {
+    let first = value.trim().split(';').next().unwrap_or("");
+    ascii_lower(first.trim())
+}
+
+fn format_from_mime(mime: &str, audio_info: &str) -> String {
+    let info = ascii_lower(audio_info);
+    if !audio_info.trim().is_empty() {
+        if info.contains("opus") {
+            return "Opus".to_string();
+        }
+        if info.contains("vorbis") {
+            return "OGG Vorbis".to_string();
+        }
+        if info.contains("flac") {
+            return "FLAC".to_string();
+        }
+        if info.contains("aacp") || info.contains("aac+") {
+            return "AAC+".to_string();
+        }
+        if info.contains("aac") {
+            return "AAC".to_string();
+        }
+        if info.contains("mp3") || info.contains("mpeg") {
+            return "MP3".to_string();
+        }
+    }
+    let mime_base = base_mime(mime);
+    if mime_base.is_empty() {
+        return "Unknown".to_string();
+    }
+    if mime_base == "audio/mpeg"
+        || mime_base == "audio/mp3"
+        || mime_base == "audio/x-mpeg"
+        || mime_base == "audio/x-mp3"
+    {
+        return "MP3".to_string();
+    }
+    if mime_base == "audio/aac"
+        || mime_base == "audio/x-aac"
+        || mime_base == "audio/mp4"
+        || mime_base == "audio/m4a"
+    {
+        return "AAC".to_string();
+    }
+    if mime_base == "audio/aacp" || mime_base == "audio/x-aacp" || mime_base == "audio/aac+" {
+        return "AAC+".to_string();
+    }
+    if mime_base == "audio/ogg"
+        || mime_base == "application/ogg"
+        || mime_base == "application/x-ogg"
+    {
+        return "OGG Vorbis".to_string();
+    }
+    if mime_base == "audio/opus" {
+        return "Opus".to_string();
+    }
+    if mime_base == "audio/flac" || mime_base == "audio/x-flac" {
+        return "FLAC".to_string();
+    }
+    if mime_base == "audio/wav" || mime_base == "audio/x-wav" {
+        return "WAV".to_string();
+    }
+    if mime_base == "audio/x-ms-wma" {
+        return "WMA".to_string();
+    }
+    let prefix = "audio/";
+    if mime_base.starts_with(prefix) {
+        let cut = prefix.len();
+        let pair = mime_base.split_at(cut);
+        return ascii_upper(pair.1);
+    }
+    mime_base
+}
+
+fn parse_audio_info(text: &str) -> (i64, i64, i64) {
+    let mut bitrate: i64 = 0;
+    let mut samplerate: i64 = 0;
+    let mut channels: i64 = 0;
+    for part in text.split(';') {
+        let trimmed = part.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let mut pieces = trimmed.split('=');
+        let key = ascii_lower(pieces.next().unwrap_or("").trim());
+        let value = pieces.next().unwrap_or("").trim();
+        if pieces.next().is_some() {
+            continue;
+        }
+        match value.parse::<i64>() {
+            Ok(number) => {
+                if key == "bitrate" {
+                    bitrate = number;
+                } else if key == "samplerate" {
+                    samplerate = number;
+                } else if key == "channels" {
+                    channels = number;
+                }
+            }
+            Err(_) => {}
+        }
+    }
+    (bitrate, samplerate, channels)
+}
+
+fn parse_bitrate(text: &str) -> i64 {
+    let mut found = false;
+    let mut number: i64 = 0;
+    for c in text.chars() {
+        if c >= '0' && c <= '9' {
+            found = true;
+            number = number * 10 + (c as i64 - '0' as i64);
+        } else if found {
+            break;
+        }
+    }
+    if !found {
+        return 0;
+    }
+    if number > 1000 {
+        return number / 1000;
+    }
+    number
+}
+
+fn create_icy_frame(title: &str, url: &str) -> Vec<u8> {
+    let clean_title = strip_single_quotes(title);
+    let mut meta = format!("StreamTitle='{}';", clean_title);
+    if !url.is_empty() {
+        let clean_url = strip_single_quotes(url);
+        meta.push_str(&format!("StreamUrl='{}';", clean_url));
+    }
+    let bytes = meta.as_bytes();
+    let length = bytes.len();
+    if length > MAX_TITLE_BYTES {
+        return create_icy_frame(&clean_title.split_at(MAX_TITLE_BYTES).0, "");
+    }
+    let mut padding = 16 - (length % 16);
+    if padding == 16 {
+        padding = 0;
+    }
+    let total = length + padding;
+    let mut blocks = total / 16;
+    if blocks > 255 {
+        blocks = 255;
+    }
+    let mut frame: Vec<u8> = Vec::new();
+    frame.push(blocks as u8);
+    let copy_len = if length < blocks * 16 { length } else { blocks * 16 };
+    let mut index = 0;
+    while index < copy_len {
+        frame.push(bytes[index]);
+        index += 1;
+    }
+    while frame.len() < 1 + blocks * 16 {
+        frame.push(0);
+    }
+    frame
+}
+
+fn sanitize_header(value: &str, max_len: usize) -> String {
+    let mut out = String::new();
+    for c in value.chars() {
+        if out.len() >= max_len {
+            break;
+        }
+        if c == '\r' || c == '\n' || c == '\t' || c.is_ascii_control() {
+            out.push(' ');
+        } else {
+            out.push(c);
+        }
+    }
+    out.trim().to_string()
+}
+
+fn is_local_ip(ip: &str) -> bool {
+    let lower = ascii_lower(ip.trim());
+    if lower == "127.0.0.1" || lower == "::1" || lower == "localhost" {
+        return true;
+    }
+    if lower.starts_with("127.") || lower.starts_with("10.") || lower.starts_with("192.168.") {
+        return true;
+    }
+    let mut octet = 16;
+    while octet <= 31 {
+        let prefix = format!("172.{}.", octet);
+        if lower.starts_with(&prefix) {
+            return true;
+        }
+        octet += 1;
+    }
+    false
+}
+
+fn is_trusted_proxy(ip: &str, trusted_csv: &str) -> bool {
+    for entry in trusted_csv.split(',') {
+        let trimmed = entry.trim();
+        if !trimmed.is_empty() && trimmed.eq_ignore_ascii_case(ip.trim()) {
+            return true;
+        }
+    }
+    false
+}
+
+fn resolve_client_ip(socket_ip: &str, trusted_csv: &str, xff: &str, xrip: &str) -> String {
+    let socket = socket_ip.trim();
+    if is_trusted_proxy(socket, trusted_csv) {
+        let first = xff.split(',').next().unwrap_or("").trim();
+        if !first.is_empty() {
+            return first.to_string();
+        }
+        let real = xrip.trim();
+        if !real.is_empty() {
+            return real.to_string();
+        }
+    }
+    socket.to_string()
+}
+
+fn is_monitoring_probe(user_agent: &str) -> bool {
+    let lower = ascii_lower(user_agent);
+    if lower.is_empty() {
+        return false;
+    }
+    if lower.contains("verifier")
+        || lower.contains("healthcheck")
+        || lower.contains("uptime")
+        || lower.contains("probe")
+        || lower.contains("ping")
+        || lower.contains("go-http-client")
+        || lower.contains("curl")
+        || lower.contains("wget")
+    {
+        return true;
+    }
+    false
+}
+
+fn handle_normalize_mount(fields: &[&str]) -> Result<String, String> {
+    let raw = field_text(fields, 1, "mount")?;
+    let clean = normalize_mount(&raw)?;
+    Ok(hex_encode(clean.as_bytes()))
+}
+
+fn handle_mount_alias(fields: &[&str]) -> Result<String, String> {
+    let raw_request = field_text(fields, 1, "request mount")?;
+    let raw_mount = field_text(fields, 2, "configured mount")?;
+    let request = normalize_mount(&raw_request)?;
+    let mount = normalize_mount(&raw_mount)?;
+    if request.eq_ignore_ascii_case(&mount) {
+        return Ok("1".to_string());
+    }
+    let stripped_request = strip_audio_extension(&request);
+    if stripped_request.eq_ignore_ascii_case(&mount) {
+        return Ok("1".to_string());
+    }
+    let stripped_mount = strip_audio_extension(&mount);
+    if stripped_mount.eq_ignore_ascii_case(&request) {
+        return Ok("1".to_string());
+    }
+    Ok("0".to_string())
+}
+
+fn handle_content_profile(fields: &[&str]) -> Result<String, String> {
+    let mount_raw = field_text(fields, 1, "mount")?;
+    let content_raw = field_text(fields, 2, "content type")?;
+    let mount = normalize_mount(&mount_raw)?;
+    let mut content_type = sanitize_header(&content_raw, MAX_HEADER_LEN);
+    if content_type.is_empty() {
+        content_type = detect_content_type(&mount);
+    }
+    let lower_mount = ascii_lower(&mount);
+    let lower_type = ascii_lower(&content_type);
+    let is_ogg = lower_type.contains("ogg")
+        || lower_type.contains("opus")
+        || lower_type.contains("vorbis")
+        || has_suffix(&lower_mount, ".ogg")
+        || has_suffix(&lower_mount, ".opus");
+    let format = format_from_mime(&content_type, "");
+    Ok(format!(
+        "{}\t{}\t{}",
+        hex_encode(content_type.as_bytes()),
+        format,
+        if is_ogg { 1 } else { 0 }
+    ))
+}
+
+fn handle_format(fields: &[&str]) -> Result<String, String> {
+    let mime = field_text(fields, 1, "mime")?;
+    let info = field_text(fields, 2, "audio info")?;
+    Ok(format_from_mime(&mime, &info))
+}
+
+fn handle_audio_info(fields: &[&str]) -> Result<String, String> {
+    let info = field_text(fields, 1, "audio info")?;
+    let (bitrate, samplerate, channels) = parse_audio_info(&info);
+    Ok(format!("{}\t{}\t{}", bitrate, samplerate, channels))
+}
+
+fn handle_bitrate(fields: &[&str]) -> Result<String, String> {
+    let raw = field_text(fields, 1, "bitrate")?;
+    Ok(format!("{}", parse_bitrate(&raw)))
+}
+
+fn handle_icy_frame(fields: &[&str]) -> Result<String, String> {
+    let title = field_text(fields, 1, "title")?;
+    let url = if fields.len() > 2 {
+        field_text(fields, 2, "url")?
+    } else {
+        String::new()
+    };
+    let frame = create_icy_frame(&title, &url);
+    Ok(hex_encode(&frame))
+}
+
+fn handle_listener_admission(fields: &[&str]) -> Result<String, String> {
+    let socket_ip = field_text(fields, 1, "socket IP")?;
+    let trusted = field_text(fields, 2, "trusted proxies")?;
+    let xff = field_text(fields, 3, "X-Forwarded-For")?;
+    let xrip = field_text(fields, 4, "X-Real-IP")?;
+    let user_agent = field_text(fields, 5, "user agent")?;
+    let is_head_text = fields
+        .get(6)
+        .copied()
+        .ok_or_else(|| "missing HEAD flag".to_string())?;
+    let is_head = if is_head_text == "1" {
+        true
+    } else if is_head_text == "0" {
+        false
+    } else {
+        return Err("HEAD flag must be 0 or 1".to_string());
+    };
+    let current = field_i64(fields, 7, "current listeners")?;
+    let maximum = field_i64(fields, 8, "maximum listeners")?;
+    if current < 0 || maximum < 0 {
+        return Err("listener counts must be nonnegative".to_string());
+    }
+    let resolved = resolve_client_ip(&socket_ip, &trusted, &xff, &xrip);
+    let probe = is_head || is_monitoring_probe(&user_agent);
+    let location = if is_local_ip(&resolved) {
+        "Local / LAN"
+    } else {
+        "Remote Client"
+    };
+    let decision = if probe {
+        "probe"
+    } else if maximum > 0 && current >= maximum {
+        "reject"
+    } else {
+        "register"
+    };
+    let reason = if decision == "reject" {
+        "Listener limit reached for this mount"
+    } else {
+        ""
+    };
+    Ok(format!(
+        "{}\t{}\t{}\t{}",
+        decision,
+        hex_encode(resolved.as_bytes()),
+        hex_encode(location.as_bytes()),
+        hex_encode(reason.as_bytes())
+    ))
+}
+
+fn handle_ip_location(fields: &[&str]) -> Result<String, String> {
+    let ip = field_text(fields, 1, "IP address")?;
+    let location = if is_local_ip(&ip) {
+        "Local / LAN"
+    } else {
+        "Remote Client"
+    };
+    Ok(hex_encode(location.as_bytes()))
+}
+
+fn handle_rbac(fields: &[&str]) -> Result<String, String> {
+    let permission = ascii_lower(&field_text(fields, 1, "permission")?);
+    let mask = field_i64(fields, 2, "permission mask")?;
+    let bit = if permission == "view-status" {
+        1
+    } else if permission == "view-logs" {
+        2
+    } else if permission == "view-listener-ips" {
+        4
+    } else if permission == "refresh-streams" {
+        8
+    } else if permission == "manage-channels" {
+        16
+    } else if permission == "view-audit-logs" {
+        32
+    } else {
+        return Err(format!("unknown permission: {}", permission));
+    };
+    Ok(if (mask & bit) != 0 { "1" } else { "0" }.to_string())
+}
+
+fn handle_role_mask(fields: &[&str]) -> Result<String, String> {
+    let role = ascii_lower(&field_text(fields, 1, "role")?);
+    let mask = if role == "superadmin" {
+        63
+    } else if role == "operator" {
+        15
+    } else if role == "standard viewer" {
+        11
+    } else if role == "custom role" || role == "custom" {
+        0
+    } else {
+        return Err(format!("unknown role: {}", role));
+    };
+    Ok(format!("{}", mask))
+}
+
+fn handle_channel_validate(fields: &[&str]) -> Result<String, String> {
+    let name_raw = field_text(fields, 1, "name")?;
+    let host_raw = field_text(fields, 2, "host")?;
+    let port = field_i64(fields, 3, "port")?;
+    let mount_raw = field_text(fields, 4, "mount")?;
+    let server_type = field_i64(fields, 5, "server type")?;
+    if port < 1 || port > 65535 {
+        return Err("port must be between 1 and 65535".to_string());
+    }
+    if server_type < 0 || server_type > 4 {
+        return Err("server type must be 0..4".to_string());
+    }
+    let mount = normalize_mount(&mount_raw)?;
+    let host = host_raw.trim().to_string();
+    if host.is_empty() {
+        return Err("host cannot be empty".to_string());
+    }
+    if host.len() > 253 {
+        return Err("host is too long".to_string());
+    }
+    for c in host.chars() {
+        if c.is_ascii_whitespace() || c.is_ascii_control() || c == '/' {
+            return Err("host contains invalid characters".to_string());
+        }
+    }
+    let mut name = name_raw.trim().to_string();
+    if name.is_empty() {
+        name = mount.clone();
+    }
+    if name.len() > 120 {
+        return Err("channel name is too long".to_string());
+    }
+    for c in name.chars() {
+        if c.is_ascii_control() || c == '\t' || c == '\r' || c == '\n' {
+            return Err("channel name contains control characters".to_string());
+        }
+    }
+    Ok(format!(
+        "ok\t{}\t{}\t{}",
+        hex_encode(name.as_bytes()),
+        hex_encode(host.as_bytes()),
+        hex_encode(mount.as_bytes())
+    ))
+}
+
+fn handle_probe_plan(fields: &[&str]) -> Result<String, String> {
+    let kind = field_i64(fields, 1, "server type")?;
+    let plan = if kind == 0 {
+        "icecast-json,icecast-admin-xml,shoutcast-v2,shoutcast-v1,direct"
+    } else if kind == 1 {
+        "icecast-json,icecast-admin-xml,direct"
+    } else if kind == 2 {
+        "shoutcast-v1,direct"
+    } else if kind == 3 {
+        "shoutcast-v2,direct"
+    } else if kind == 4 {
+        "direct"
+    } else {
+        return Err("server type must be 0..4".to_string());
+    };
+    Ok(plan.to_string())
+}
+
+fn two_digits(value: i64) -> String {
+    if value < 10 {
+        return format!("0{}", value);
+    }
+    format!("{}", value)
+}
+
+fn handle_format_duration(fields: &[&str]) -> Result<String, String> {
+    let seconds = field_i64(fields, 1, "seconds")?;
+    if seconds < 0 {
+        return Err("seconds must be nonnegative".to_string());
+    }
+    let hours = seconds / 3600;
+    let minutes = (seconds % 3600) / 60;
+    let secs = seconds % 60;
+    if hours > 0 {
+        return Ok(format!("{}:{}:{}", two_digits(hours), two_digits(minutes), two_digits(secs)));
+    }
+    Ok(format!("{}:{}", two_digits(minutes), two_digits(secs)))
+}
+
+fn handle_icecast_source_match(fields: &[&str]) -> Result<String, String> {
+    let listen_url_raw = field_text(fields, 1, "listen URL")?;
+    let source_mount_raw = field_text(fields, 2, "source mount")?;
+    let target_mount_raw = field_text(fields, 3, "target mount")?;
+    let single_text = fields
+        .get(4)
+        .copied()
+        .ok_or_else(|| "missing single-source flag".to_string())?;
+    let single = if single_text == "1" {
+        true
+    } else if single_text == "0" {
+        false
+    } else {
+        return Err("single-source flag must be 0 or 1".to_string());
+    };
+    let target_raw = target_mount_raw.trim();
+    let target = if target_raw.is_empty() {
+        "/".to_string()
+    } else {
+        normalize_mount(target_raw)?
+    };
+    let mut matched = false;
+    if !source_mount_raw.trim().is_empty() {
+        let source_mount = normalize_mount(&source_mount_raw)?;
+        if source_mount.eq_ignore_ascii_case(&target) {
+            matched = true;
+        }
+    }
+    if !matched && target != "/" {
+        let listen_url = ascii_lower(listen_url_raw.trim());
+        let target_lower = ascii_lower(&target);
+        if listen_url.ends_with(&target_lower) {
+            matched = true;
+        } else {
+            let without_leading = target_lower.trim_start_matches('/');
+            let with_slash = format!("/{}", without_leading);
+            if listen_url.ends_with(&with_slash) {
+                matched = true;
+            }
+        }
+    }
+    if !matched && single && (target_raw.is_empty() || target == "/") {
+        matched = true;
+    }
+    Ok(if matched { "1" } else { "0" }.to_string())
+}
+
+fn csv_field(value: &str) -> String {
+    let trimmed = value.trim_start();
+    let first = value.chars().next();
+    let mut dangerous = false;
+    if let Some(c) = trimmed.chars().next() {
+        if c == '=' || c == '+' || c == '-' || c == '@' {
+            dangerous = true;
+        }
+    }
+    if let Some(c) = first {
+        if c == '\t' || c == '\r' || c == '\n' {
+            dangerous = true;
+        }
+    }
+    let mut result = String::new();
+    if dangerous {
+        result.push('\'');
+    }
+    result.push('"');
+    for c in value.chars() {
+        if c == '"' {
+            result.push('"');
+        }
+        result.push(c);
+    }
+    result.push('"');
+    result
+}
+
+fn handle_csv_field_hex(fields: &[&str]) -> Result<String, String> {
+    let value = field_text(fields, 1, "CSV field")?;
+    let escaped = csv_field(&value);
+    Ok(hex_encode(escaped.as_bytes()))
+}
+
+fn handle_sanitize_header(fields: &[&str]) -> Result<String, String> {
+    let value = field_text(fields, 1, "header value")?;
+    let max_len = field_i64(fields, 2, "maximum length")?;
+    if max_len < 1 || max_len > 4096 {
+        return Err("maximum length must be between 1 and 4096".to_string());
+    }
+    let clean = sanitize_header(&value, max_len as usize);
+    Ok(hex_encode(clean.as_bytes()))
+}
+
+fn handle_tinyice_name(fields: &[&str]) -> Result<String, String> {
+    let mount_raw = field_text(fields, 1, "mount")?;
+    let mount = normalize_mount(&mount_raw)?;
+    let trimmed = mount.trim_start_matches('/');
+    let clean = strip_audio_extension(trimmed);
+    let mut tokens: Vec<String> = Vec::new();
+    let mut current = String::new();
+    for c in clean.chars() {
+        if c == '-' || c == '_' {
+            if !current.is_empty() {
+                tokens.push(current);
+                current = String::new();
+            }
+        } else {
+            current.push(c);
+        }
+    }
+    if !current.is_empty() {
+        tokens.push(current);
+    }
+    if tokens.is_empty() {
+        return Ok("Main Stream".to_string());
+    }
+    let mut parts: Vec<String> = Vec::new();
+    for token in tokens {
+        let upper = ascii_upper(&token);
+        if upper == "FLAC"
+            || upper == "AAC"
+            || upper == "MP3"
+            || upper == "OGG"
+            || upper == "OPUS"
+            || upper == "WAV"
+            || upper == "AI"
+            || upper == "EN"
+            || upper == "FR"
+        {
+            parts.push(format!("({})", upper));
+        } else if upper == "HIGH"
+            || upper == "LOW"
+            || upper == "NORMAL"
+            || upper == "320K"
+            || upper == "128K"
+            || upper == "64K"
+            || upper == "32K"
+        {
+            parts.push(format!("({})", title_case(&token)));
+        } else {
+            parts.push(title_case(&token));
+        }
+    }
+    let mut result = String::new();
+    let mut first = true;
+    for part in parts {
+        if !first {
+            result.push(' ');
+        }
+        result.push_str(&part);
+        first = false;
+    }
+    Ok(result)
+}
+
+fn handle_line(line: &str) -> String {
+    let fields: Vec<&str> = line.split('\t').collect();
+    let command = fields.get(0).copied().unwrap_or("");
+    let result = match command {
+        "health" => Ok("rtsas-rattle-core/0.1.0".to_string()),
+        "normalize-mount" => handle_normalize_mount(&fields),
+        "mount-alias" => handle_mount_alias(&fields),
+        "content-profile" => handle_content_profile(&fields),
+        "format-from-mime" => handle_format(&fields),
+        "audio-info" => handle_audio_info(&fields),
+        "bitrate-parse" => handle_bitrate(&fields),
+        "icy-frame" => handle_icy_frame(&fields),
+        "listener-admission" => handle_listener_admission(&fields),
+        "ip-location" => handle_ip_location(&fields),
+        "rbac" => handle_rbac(&fields),
+        "role-mask" => handle_role_mask(&fields),
+        "channel-validate" => handle_channel_validate(&fields),
+        "probe-plan" => handle_probe_plan(&fields),
+        "format-duration" => handle_format_duration(&fields),
+        "icecast-source-match" => handle_icecast_source_match(&fields),
+        "csv-field-hex" => handle_csv_field_hex(&fields),
+        "sanitize-header-hex" => handle_sanitize_header(&fields),
+        "tinyice-name" => handle_tinyice_name(&fields),
+        "" => Err("empty request".to_string()),
+        _ => Err(format!("unknown command: {}", command)),
+    };
+    match result {
+        Ok(payload) => format!("ok\t{}", payload),
+        Err(message) => format!("error\t{}", message),
+    }
+}
+
+fn main() {
+    let stdin = io::stdin();
+    let mut input = stdin.lock();
+    let mut line = String::new();
+    loop {
+        line.clear();
+        match input.read_line(&mut line) {
+            Ok(0) => break,
+            Ok(_) => {
+                let trimmed = line.trim_end_matches('\n').trim_end_matches('\r');
+                if trimmed.is_empty() {
+                    continue;
+                }
+                println!("{}", handle_line(trimmed));
+            }
+            Err(_) => {
+                println!("error\tstdin read failed");
+                break;
+            }
+        }
+    }
+}
