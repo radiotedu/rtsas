@@ -22,7 +22,11 @@ The original RTSAS application icon and MIT license are included in this port. T
 - Project: <https://github.com/bytecodealliance/wasmtime>
 - License: Apache-2.0 WITH LLVM-exception
 
-Wasmtime executes the embedded Rattle WebAssembly module in-process.
+Wasmtime executes the embedded Rattle WebAssembly module in-process in both the .NET and Rust hosts.
+
+## Rust host crates
+
+The Rust host (`rust-host/Cargo.lock`) uses crates including `eframe`/`egui` 0.38.1, `wasmtime` 51.0.2, `ureq` 3.6.0, `roxmltree`, `chrono`, `serde`/`serde_json`, `base64`, `sha2`, `hmac`, `pbkdf2`, `rand`, `anyhow`, `uuid`, `serde_repr`, `windows-sys` and `rfd`. Each crate is distributed under its own license; consult the package metadata in the lockfile. `wasmtime` is Apache-2.0 WITH LLVM-exception.
 
 ## .NET / Windows Desktop runtime
 

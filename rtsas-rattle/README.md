@@ -1,6 +1,6 @@
 # RTSAS Rattle Edition
 
-A native Windows desktop port of [RadioTEDU RTSAS](https://github.com/radiotedu/rtsas), with a verified **Rattle** decision core and a rewritten, more reliable listener pipeline.
+A native Windows desktop port of [RadioTEDU RTSAS](https://github.com/radiotedu/rtsas), with a verified **Rattle** decision core and a rewritten, more reliable listener pipeline. It now contains two native hosts sharing that same core: the original .NET 10 WinForms host and a new Rust + egui host.
 
 ![RTSAS Rattle Edition overview](docs/screenshots/Overview.png)
 
@@ -12,11 +12,12 @@ Rattle is Anthropic’s research-preview verified programming language. It curre
 
 - **Rattle core** — [src/RtsasRattle.Core/src/main.rt](src/RtsasRattle.Core/src/main.rt) is compiled with the Rattle toolchain to WebAssembly. It owns the deterministic policy: mount normalization, aliases, audio profiles, ICY framing, listener admission, RBAC masks, channel validation, probe plans, source matching, CSV/header safety and TinyIce names.
 - **.NET 10 WinForms host** — the native Windows UI, TCP sockets, HTTP probes, DPAPI, PBKDF2, persistence, timers and process lifecycle live here. The compiled Rattle WebAssembly is executed **in-process** through Wasmtime 51.0.2; there is no browser, Node.js or JavaScript runtime dependency.
+- **Rust host** — a second native host at [rust-host](rust-host) (Rust 1.97.1, eframe/egui 0.38.1, Wasmtime 51.0.2). It shares the same Rattle WASM module and covers monitoring, embedded streaming, Remote API, analytics, audit, settings and the demo feed. See [rust-host/README.md](rust-host/README.md) for verified scope and the short list of C#-only features.
 - **Managed reference fallback** — if the WASM core faults or times out, the same policy is evaluated by the managed reference implementation and the app records the fallback. The app keeps working.
 
 > Rattle is a research preview, not a security-audited production boundary. This is a community port and is not an official Anthropic product. The host, not Rattle, owns sockets, secrets and UI state.
 
-GitHub’s language bar lists this folder as **C#** because the WinForms host is the larger codebase (about 13,000 lines of C#). The Rattle core is about 880 lines of `.rt`, compiled to a ~253 KB WebAssembly module; the host owns UI, sockets and persistence, while Rattle owns the pure policy. The compiled core is real and active — the About page reports its version and fallback count.
+GitHub’s language bar reflects the source mix: the .NET WinForms host is about 13,000 lines of C#, the Rattle core about 880 lines of `.rt` compiled to a ~253 KB WebAssembly module, and the Rust host about 6,600 lines of Rust. Both hosts own UI, sockets and persistence while Rattle owns the pure policy. The compiled core is real and active — the About page reports its version and fallback count.
 
 ## Features
 
@@ -33,16 +34,30 @@ GitHub’s language bar lists this folder as **C#** because the WinForms host is
 
 See [docs/FEATURE_PARITY.md](docs/FEATURE_PARITY.md) for the feature-by-feature comparison with upstream RTSAS, and [docs/RELIABILITY.md](docs/RELIABILITY.md) for the crash fixes.
 
+## Rust host
+
+The Rust host is a native rewrite of the host boundary, not a wrapper around the C# application:
+
+![Rust host overview](docs/screenshots/rust-Overview.png)
+
+- Native Rust + egui UI with the same eight pages, dark/light themes, charts, CSV export, channel CRUD, settings, audit and Rattle diagnostics.
+- Embedded streaming server with `SOURCE`/`PUT` ingest, listener playback, ICY metadata injection, Ogg header capture, burst buffering, listener limits and Icecast-style stats/admin endpoints.
+- Remote API with bearer sessions, RBAC, login rate limiting, streams/history/listeners/audit, refresh and add/delete channel commands.
+- Same DPAPI-protected config, PBKDF2 hashes, audit log and 24-hour history; the Rattle WASM core is embedded and active.
+
+Verified live: the demo feed reports 5/5 channels online; the About page reports **Active · rtsas-rattle-core/0.1.0, Fallback count: 0, Core errors: none**; a SOURCE session streams to an ICY listener; and the Remote API login, read, refresh and channel add/delete flows were exercised against the running Rust host. The new host is at [rust-host](rust-host); the C# host remains the complete reference for Remote Console, imports, remote-user CRUD, tray/notifications, crash/update handling and listener kick UI.
+
 ## Run it
 
-Two builds are included:
+Builds included:
 
 | Build | Executable | Size | Requires |
 | --- | --- | ---: | --- |
 | Self-contained (recommended) | [dist/win-x64/RTSAS-Rattle.exe](dist/win-x64/RTSAS-Rattle.exe) | about 55 MB | Windows 10/11 x64; nothing else |
 | Framework-dependent | [dist/framework-dependent/RTSAS-Rattle.exe](dist/framework-dependent/RTSAS-Rattle.exe) | about 22 MB | .NET 10 Desktop Runtime |
+| Rust host (new) | [dist/rust-win-x64/RTSAS-Rattle-RS.exe](dist/rust-win-x64/RTSAS-Rattle-RS.exe) | about 20 MB | Windows 10/11 x64; nothing else |
 
-The self-contained executable embeds the Wasmtime native library. On first launch the single-file host extracts it under the user’s temporary `.net` folder; this is normal .NET single-file behavior.
+The .NET self-contained executable embeds the Wasmtime native library. On first launch the single-file host extracts it under the user’s temporary `.net` folder; this is normal .NET single-file behavior. The Rust host is a standalone native executable with the Wasmtime runtime and Rattle WASM embedded.
 
 Optional command-line flags:
 
@@ -52,12 +67,22 @@ RTSAS-Rattle.exe --data-dir <folder>     use a portable data directory
 RTSAS-Rattle.exe --remote                open the Remote Console login client
 ```
 
+Rust host flags:
+
+```text
+RTSAS-Rattle-RS.exe --data-dir <folder>  use a portable data directory
+RTSAS-Rattle-RS.exe --demo               start the loopback demo feed
+RTSAS-Rattle-RS.exe --page <name>        open a page on launch
+RTSAS-Rattle-RS.exe --check-rattle       print Rattle core status and exit
+```
+
 ### First-run checklist
 
 1. Start the app. The default data directory is `%APPDATA%\RTSAS-Rattle` (`config.json`, `audit_logs.json`, `history_24h.json`, `crash.log`). Use `--data-dir` to keep everything in a folder you choose.
 2. **Change the default credentials** in Settings and on the Remote API page. Fresh installs use upstream defaults: master/admin/source password `hackme`; remote users `admin` / `hackme` (SuperAdmin) and `viewer` / `viewer123` (Standard Viewer).
 3. Add a channel on Channels, or press **Start demo** on Overview to explore every monitoring protocol locally.
 4. Default listeners: streaming server `11154`, Remote API `8080`. The demo feed uses `8000` and binds only to loopback.
+5. The Rust host uses the same default data folder and ports. Do not run both hosts on the same data folder and ports simultaneously; use `--data-dir` for isolated runs.
 
 Remote API routes (JSON, token bearer):
 
@@ -85,6 +110,14 @@ Requirements:
 ./scripts/test.ps1           # all automated tests
 ./scripts/publish.ps1        # rebuild both dist variants
 ./scripts/build-rattle-core.ps1   # recompile main.rt -> dist/rtsas-rattle-core.wasm (Docker)
+./scripts/build-rust-host.ps1     # cargo build --release + copy to dist/rust-win-x64
+```
+
+Rust host requirements: Rust 1.97.1 with the MSVC toolchain and crates.io access. The Rattle WASM core is checked in and embedded at compile time.
+
+```powershell
+cd rust-host
+cargo build --release
 ```
 
 Manual equivalents:
@@ -101,6 +134,7 @@ Manual equivalents:
 - Every page was rendered off-screen at the actual desktop size, including a populated run using the demo feed; no UI exceptions or crash log entries were produced.
 - The published self-contained executable was launched and checked over HTTP for streaming stats, remote API login and stream listing.
 - A live Computer Use pass on the published build confirmed the About page reports **Active · rtsas-rattle-core/0.1.0, Fallback count: 0, Core errors: none**, started the demo feed (5/5 channels online), and inspected Channels, Listeners, Analytics and Remote API. That live check exposed and led to fixes for sidebar overflow at the real desktop height and a blank probe-latency chart.
+- **Rust host verification:** `cargo check` and `cargo build --release`; `--check-rattle` reports active core with fallback 0; the maximized UI was captured on all eight pages; the demo feed showed 5/5 channels online; a SOURCE session, ICY listener metadata, admin metadata/listclients and offline-on-close were tested; Remote API login, streams, audit, history, listeners, refresh and add/delete were tested; an embedded-streaming channel added through the Remote API was monitored online at 128 kbps MP3 and returned its listener through the API.
 
 The Rattle-specific boundary, build pin and protocol are documented in [docs/RATTLE_CORE.md](docs/RATTLE_CORE.md). Architecture and reliability notes are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/RELIABILITY.md](docs/RELIABILITY.md).
 
@@ -112,6 +146,7 @@ The Rattle-specific boundary, build pin and protocol are documented in [docs/RAT
 - The update check only reports whether upstream has a newer release; it never downloads or installs automatically.
 - Remote API transport is plain HTTP; use it on trusted networks or put TLS in front of it.
 - Rattle is a research preview and this hybrid is not an official Anthropic product. The Rattle boundary covers pure policy, not UI, sockets or cryptography.
+- The Rust host is a new cut; the standalone Remote Console, TinyIce/legacy imports, remote-user CRUD, tray/notifications, crash log/update check, listener kick UI and window geometry persistence remain C#-host-only for now. The Rust host's bundled `ureq` configuration currently monitors HTTP endpoints only; use a TLS reverse proxy for remote access. See [rust-host/README.md](rust-host/README.md).
 
 ## Repository layout
 
@@ -122,6 +157,7 @@ rtsas-rattle/
   src/RtsasRattle.Tests/       xUnit tests
   docs/                        architecture, reliability, parity, Rattle core, screenshots
   scripts/                     build, test, publish and Rattle-core rebuild helpers
+  rust-host/                   Rust + egui host (new)
   dist/                        self-contained and framework-dependent executables
 ```
 
