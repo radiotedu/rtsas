@@ -181,8 +181,8 @@ public sealed class MainForm : Form
 
         var remoteConsole = new NavButton("Remote Console", NavIcon.Console)
         {
-            Size = new Size(216, 44),
-            Margin = new Padding(10, 10, 10, 2),
+            Size = new Size(216, 40),
+            Margin = new Padding(10, 8, 10, 2),
             Font = Theme.Font(9.5f, FontStyle.Regular)
         };
         remoteConsole.Click += (_, _) => OpenRemoteConsole();
@@ -197,7 +197,7 @@ public sealed class MainForm : Form
     {
         var button = new NavButton(text, icon)
         {
-            Size = new Size(216, 44),
+            Size = new Size(216, 40),
             Margin = new Padding(10, 2, 10, 2),
             Selected = kind == _currentPage
         };

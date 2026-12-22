@@ -29,7 +29,8 @@ public sealed class AnalyticsPage : AppPage
     {
         var root = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.None,
+            Location = new Point(0, 0),
             ColumnCount = 1,
             RowCount = 5,
             BackColor = Theme.P.Background,
@@ -40,7 +41,7 @@ public sealed class AnalyticsPage : AppPage
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 108));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 180));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 112));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 156));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var toolbar = new FlowLayoutPanel
@@ -153,7 +154,22 @@ public sealed class AnalyticsPage : AppPage
         _grid.Columns.Add(Column("Title / Status", "title", 320, fill: true));
         logsCard.Controls.Add(_grid);
         root.Controls.Add(logsCard, 0, 4);
-        Controls.Add(root);
+        var scroll = new Panel
+        {
+            Dock = DockStyle.Fill,
+            AutoScroll = true,
+            BackColor = Theme.P.Background
+        };
+        scroll.Controls.Add(root);
+        Controls.Add(scroll);
+        const int contentMinHeight = 646;
+        void LayoutContent()
+        {
+            root.Width = Math.Max(200, scroll.ClientSize.Width);
+            root.Height = Math.Max(contentMinHeight, scroll.ClientSize.Height);
+        }
+        scroll.Resize += (_, _) => LayoutContent();
+        LayoutContent();
 
         Services.StatusesUpdated += OnStatuses;
         Services.RuntimeStateChanged += OnRuntime;

@@ -8,7 +8,7 @@
 - WASM runtime: NuGet `Wasmtime` **51.0.2**, hosted in-process from the .NET app.
 - App SDK: .NET **10.0.402**.
 
-The upstream Rattle checkout has no separate license file at the pinned commit. This port does not redistribute the Rattle compiler or its source; it redistributes its own compiled policy module. See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+Rattle is licensed under Apache-2.0 (Anthropic PBC); the [LICENSE at the pinned commit](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/LICENSE) is present upstream. This port does not redistribute the Rattle compiler or its source; it redistributes its own compiled policy module. See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 ## Source and build
 

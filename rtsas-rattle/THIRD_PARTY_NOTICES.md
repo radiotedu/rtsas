@@ -13,7 +13,8 @@ The original RTSAS application icon and MIT license are included in this port. T
 
 - Repository: <https://github.com/anthropics/rattle>
 - Tooling commit: `3237c1496bb7566637d2bacf51c67d8c984d4e56`
-- Rattle is an Anthropic research preview. The pinned upstream checkout did not include a separate license file. This port uses the Rattle compiler toolchain to compile its own `main.rt` source and does not redistribute the Rattle compiler source. Rattle is not an official part of this community port.
+- License: Apache License 2.0 (Anthropic PBC); see the [Rattle LICENSE at the pinned commit](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/LICENSE).
+- Rattle is an Anthropic research preview. This port uses the Rattle compiler toolchain to compile its own `main.rt` source and does not redistribute the Rattle compiler source. Rattle is not an official part of this community port.
 
 ## Wasmtime
 

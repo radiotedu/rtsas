@@ -17,6 +17,8 @@ This port deliberately replaces the original listener pipeline and fixes crash s
 | UI events raised from background threads caused cross-thread crashes | `SafeUi` marshals through the captured WinForms synchronization context; pages refresh from snapshots. | off-screen render of all pages with populated demo data; no UI exception |
 | Unhandled UI exceptions / zero-size custom painting | Global `Application.ThreadException` + unhandled exception handlers write `crash.log`; `RoundRect` and `RoundedPanel` guard zero/negative sizes (the 700px desktop exposed a zero-height analytics panel). | UI render harness logged no exceptions; crash log absent |
 | High-DPI layout clipping | Explicit `DpiUnaware` mode with logical-pixel layout; earlier PerMonitorV2 run showed clipped headers/buttons/metrics at 150% scaling. | all pages re-rendered at the actual desktop size |
+| Sidebar showed horizontal/vertical scrollbars and hid Remote Console at the real desktop height (found in a live CUA check) | Compacted navigation buttons to 40px with tighter margins so all nine items fit; Remote Console is visible and no scrollbars appear at 1280×672 logical pixels. | live CUA screenshot + off-screen render at 1280×672 |
+| Analytics **Probe latency** chart was blank because its 112px row left a plot area below the 20px draw threshold | Analytics now sits in a vertically scrollable panel with a 646px minimum content height; the latency row is restored to 156px and all three charts draw at full height. | off-screen render at 1280×672 shows the latency chart |
 | Ogg/FLAC streams got ICY metadata injected incorrectly | `MountPointStream` only injects ICY for MP3/AAC; Ogg/FLAC pass through untouched. | `IcyInjection_AndOggPassthrough` |
 | Remote API required an administrator URL reservation | Custom `TcpListener` HTTP server; no `HttpListener` prefix/ACL. | `RemoteApi_EndToEnd_Login_List_Add_Delete` |
 | Admin endpoints exposed / header injection in stats XML | Admin endpoints require Basic admin credentials; source auth is constant-time; header values sanitized; XML/JSON output escaped. | `FullLifecycle_StatsMetadataAndAdminAuth`, streaming tests with special passwords/XML escaping |
@@ -30,6 +32,8 @@ Run `./scripts/test.ps1` (or the `dotnet test` command in the README). The suite
 - **ServicesTests** — security helpers, config round-trip and secret redaction, TinyIce import, all monitor parsers, demo source/profile matching, stream history, remote API login/list/add/delete, demo feed, mock JSON/concurrent probes, version helpers.
 
 The suite was run repeatedly after the Rattle request-lock fix (three consecutive full runs, all 52 passing).
+
+A live Computer Use pass on the published build additionally verified the About page (`Active · rtsas-rattle-core/0.1.0`, fallback 0, core errors none), started the demo feed (5/5 channels online), and inspected Channels, Listeners, Analytics and Remote API. That pass found and led to fixes for the sidebar overflow and the blank probe-latency chart described in the table above.
 
 ## Known limitations
 

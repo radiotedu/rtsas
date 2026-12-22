@@ -16,6 +16,8 @@ Rattle is Anthropic’s research-preview verified programming language. It curre
 
 > Rattle is a research preview, not a security-audited production boundary. This is a community port and is not an official Anthropic product. The host, not Rattle, owns sockets, secrets and UI state.
 
+GitHub’s language bar lists this folder as **C#** because the WinForms host is the larger codebase (about 13,000 lines of C#). The Rattle core is about 880 lines of `.rt`, compiled to a ~253 KB WebAssembly module; the host owns UI, sockets and persistence, while Rattle owns the pure policy. The compiled core is real and active — the About page reports its version and fallback count.
+
 ## Features
 
 - **Monitoring** — Icecast status JSON and admin XML, SHOUTcast v1 (`/7.html`) and v2 JSON, direct ICY probes, explicit server type or automatic probe plans.
@@ -98,6 +100,7 @@ Manual equivalents:
 - **52 automated tests pass** (repeated runs after the concurrency fix): Rattle/managed parity for every policy command, streaming server lifecycle, listener isolation, listener limits, source replacement, concurrent listener churn, malformed/oversized headers, ICY/Ogg handling, monitor parsers, DPAPI/PBKDF2/config round-trip, TinyIce import, 24-hour history, demo feed profile checks, and an end-to-end remote API login/add/delete flow.
 - Every page was rendered off-screen at the actual desktop size, including a populated run using the demo feed; no UI exceptions or crash log entries were produced.
 - The published self-contained executable was launched and checked over HTTP for streaming stats, remote API login and stream listing.
+- A live Computer Use pass on the published build confirmed the About page reports **Active · rtsas-rattle-core/0.1.0, Fallback count: 0, Core errors: none**, started the demo feed (5/5 channels online), and inspected Channels, Listeners, Analytics and Remote API. That live check exposed and led to fixes for sidebar overflow at the real desktop height and a blank probe-latency chart.
 
 The Rattle-specific boundary, build pin and protocol are documented in [docs/RATTLE_CORE.md](docs/RATTLE_CORE.md). Architecture and reliability notes are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/RELIABILITY.md](docs/RELIABILITY.md).
 
