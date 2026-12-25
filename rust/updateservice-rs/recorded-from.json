@@ -1,0 +1,45 @@
+{
+  "unit": "IcecastStreamMonitor/Services/UpdateService.cs",
+  "files": 1,
+  "fingerprint": "79a30f5a07143244",
+  "file_sha256": {
+    "IcecastStreamMonitor/Services/UpdateService.cs": "95d434e01d37eb0c91092431c5f7fd3e3d897629b270e4893caf8877f09e0856"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null,
+    "localtime": "Europe/Istanbul"
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": null,
+    "LC_MESSAGES": null,
+    "LANG": "en_NZ.UTF-8"
+  },
+  "cases": 259,
+  "cases_hash": "61a5b5745153adaf",
+  "generated": 259,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "runtime": {
+    "program": "dotnet",
+    "version": "10.0.402"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "/Users/galipefegoktas/rtsas/rust/updateservice-rs",
+      "--inputs",
+      "/Users/galipefegoktas/.gemini/antigravity-cli/brain/70ae46ca-1c0d-4b31-9592-bcff6dd8b1eb/scratch/updateservice_inputs.jsonl"
+    ],
+    "cwd": "../../.."
+  }
+}

@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RTSAS — Stream Audio Server</title>
+<style>
+  :root {
+    --bg: #0f1117; --card: #171a23; --border: #262b38;
+    --text: #e6e9f0; --muted: #8b93a7; --accent: #3b82f6;
+    --green: #22c55e; --red: #ef4444; --amber: #f59e0b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { background: var(--bg); color: var(--text); min-height: 100vh; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; background: var(--card); border-bottom: 1px solid var(--border); }
+  header h1 { font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #1e293b; color: #60a5fa; border: 1px solid #334155; }
+  .container { max-width: 1180px; margin: 24px auto; padding: 0 20px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 20px; margin-bottom: 20px; }
+  .login-box { max-width: 380px; margin: 80px auto; }
+  input, button, select { background: #0f1117; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 9px 12px; font-size: 14px; }
+  input:focus { outline: none; border-color: var(--accent); }
+  button { background: var(--accent); border-color: var(--accent); cursor: pointer; font-weight: 500; }
+  button.secondary { background: transparent; border-color: var(--border); }
+  button.danger { background: #7f1d1d; border-color: #991b1b; }
+  button:hover { opacity: 0.9; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .stack { display: flex; flex-direction: column; gap: 12px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+  th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .pill.online { background: rgba(34,197,94,0.15); color: var(--green); }
+  .pill.offline { background: rgba(239,68,68,0.15); color: var(--red); }
+  .error { color: var(--red); font-size: 13px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .hidden { display: none !important; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tab { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+  .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>RADIOTEDU Stream Audio Server</h1>
+  <div id="userBar" class="row hidden">
+    <span id="userLabel" class="muted"></span>
+    <button class="secondary" onclick="refreshNow()">Refresh</button>
+    <button class="secondary" onclick="logout()">Logout</button>
+  </div>
+</header>
+
+<div id="loginView" class="container">
+  <div class="card login-box stack">
+    <h2>Sign In</h2>
+    <p class="muted">Enter your administrator credentials to manage streams.</p>
+    <input id="username" placeholder="Username" autocomplete="username" />
+    <input id="password" type="password" placeholder="Password" autocomplete="current-password" />
+    <button onclick="login()">Sign In</button>
+    <div id="loginError" class="error"></div>
+  </div>
+</div>
+
+<div id="appView" class="container hidden">
+  <div class="tabs">
+    <button class="tab active" onclick="showTab('streams', this)">Live Streams</button>
+    <button class="tab" onclick="showTab('add', this)">Add Channel</button>
+    <button class="tab" onclick="showTab('audit', this)">Audit Logs</button>
+  </div>
+
+  <div id="tab-streams" class="card">
+    <div class="row" style="justify-content: space-between;">
+      <h3>Monitored Channels</h3>
+      <span id="lastUpdated" class="muted"></span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Status</th><th>Channel</th><th>Mount</th><th>Listeners</th><th>Format / Bitrate</th><th>Now Playing</th><th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="streamsBody"></tbody>
+    </table>
+  </div>
+
+  <div id="tab-add" class="card hidden">
+    <h3 id="channelFormTitle" style="margin-bottom: 12px;">Add Stream Channel</h3>
+    <div class="row">
+      <input id="chName" placeholder="Channel Name (e.g. RadioTEDU HQ)" />
+      <input id="chHost" placeholder="Host" value="127.0.0.1" />
+      <input id="chPort" type="number" placeholder="Port" value="11154" style="width:100px;" />
+      <input id="chMount" placeholder="Mount (e.g. /live)" value="/live" />
+      <button id="channelSubmitBtn" onclick="saveChannel()">Add Channel</button>
+      <button id="channelCancelBtn" class="secondary hidden" onclick="cancelEdit()">Cancel</button>
+    </div>
+  </div>
+
+  <div id="tab-audit" class="card hidden">
+    <h3>Audit Logs</h3>
+    <table>
+      <thead><tr><th>Time</th><th>Category</th><th>Target</th><th>Action</th><th>Details</th></tr></thead>
+      <tbody id="auditBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+let token = localStorage.getItem('rtsas_token') || '';
+let pollTimer = null;
+let editingChannelId = null;
+
+async function api(path, opts = {}) {
+  const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  const res = await fetch('/api' + path, Object.assign({}, opts, { headers }));
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
+
+async function login() {
+  const u = document.getElementById('username').value.trim();
+  const p = document.getElementById('password').value;
+  const err = document.getElementById('loginError');
+  err.textContent = '';
+  try {
+    const data = await api('/auth/login', { method: 'POST', body: JSON.stringify({ username: u, password: p }) });
+    token = data.token;
+    localStorage.setItem('rtsas_token', token);
+    document.getElementById('userLabel').textContent = `${data.username} (${data.role})`;
+    enterApp();
+  } catch (e) {
+    err.textContent = e.message;
+  }
+}
+
+async function logout() {
+  if (token) {
+    await api('/auth/logout', { method: 'POST' }).catch(() => {});
+  }
+  token = '';
+  localStorage.removeItem('rtsas_token');
+  if (pollTimer) clearInterval(pollTimer);
+  document.getElementById('appView').classList.add('hidden');
+  document.getElementById('userBar').classList.add('hidden');
+  document.getElementById('loginView').classList.remove('hidden');
+}
+
+function enterApp() {
+  document.getElementById('loginView').classList.add('hidden');
+  document.getElementById('appView').classList.remove('hidden');
+  document.getElementById('userBar').classList.remove('hidden');
+  loadStreams();
+  pollTimer = setInterval(loadStreams, 5000);
+}
+
+async function loadStreams() {
+  try {
+    const data = await api('/streams');
+    const tbody = document.getElementById('streamsBody');
+    tbody.replaceChildren();
+    for (const s of data.streams) {
+      const tr = document.createElement('tr');
+
+      const tdStatus = document.createElement('td');
+      const pill = document.createElement('span');
+      pill.className = 'pill ' + (s.isOnline ? 'online' : 'offline');
+      pill.textContent = s.isOnline ? 'ONLINE' : 'OFFLINE';
+      tdStatus.appendChild(pill);
+
+      const tdChannel = document.createElement('td');
+      const bName = document.createElement('b');
+      bName.textContent = s.name ?? '';
+      const divHost = document.createElement('div');
+      divHost.className = 'muted';
+      divHost.textContent = `${s.host ?? ''}:${s.port ?? ''}`;
+      tdChannel.append(bName, divHost);
+
+      const tdMount = document.createElement('td');
+      const codeMount = document.createElement('code');
+      codeMount.textContent = s.mountPath ?? '';
+      tdMount.appendChild(codeMount);
+
+      const tdListeners = document.createElement('td');
+      const peakSpan = document.createElement('span');
+      peakSpan.className = 'muted';
+      peakSpan.textContent = `(peak ${s.peakListeners ?? 0})`;
+      tdListeners.append(document.createTextNode(`${s.concurrentListeners ?? 0} `), peakSpan);
+
+      const tdFormat = document.createElement('td');
+      tdFormat.textContent = `${s.audioFormat || '-'} / ${s.bitRateKbps ?? 0} kbps`;
+
+      const tdTitle = document.createElement('td');
+      tdTitle.textContent = s.streamTitle || s.statusMessage || '-';
+
+      const tdActions = document.createElement('td');
+      tdActions.className = 'row';
+      const editBtn = document.createElement('button');
+      editBtn.className = 'secondary';
+      editBtn.textContent = 'Edit';
+      editBtn.addEventListener('click', () => startEditChannel(s));
+      const delBtn = document.createElement('button');
+      delBtn.className = 'danger';
+      delBtn.textContent = 'Delete';
+      delBtn.addEventListener('click', () => deleteChannel(s.id));
+      tdActions.append(editBtn, delBtn);
+
+      tr.append(tdStatus, tdChannel, tdMount, tdListeners, tdFormat, tdTitle, tdActions);
+      tbody.appendChild(tr);
+    }
+    document.getElementById('lastUpdated').textContent = 'Updated: ' + new Date().toLocaleTimeString();
+  } catch (e) {
+    if (e.message.includes('Unauthorized')) logout();
+  }
+}
+
+async function refreshNow() {
+  await api('/streams/refresh', { method: 'POST' });
+  await loadStreams();
+}
+
+function startEditChannel(s) {
+  editingChannelId = s.id;
+  document.getElementById('channelFormTitle').textContent = 'Edit Stream Channel';
+  document.getElementById('channelSubmitBtn').textContent = 'Save Changes';
+  document.getElementById('channelCancelBtn').classList.remove('hidden');
+  document.getElementById('chName').value = s.name || '';
+  document.getElementById('chHost').value = s.host || '127.0.0.1';
+  document.getElementById('chPort').value = s.port || 11154;
+  document.getElementById('chMount').value = s.mountPath || '/live';
+  showTab('add', document.querySelectorAll('.tab')[1]);
+}
+
+function cancelEdit() {
+  editingChannelId = null;
+  document.getElementById('channelFormTitle').textContent = 'Add Stream Channel';
+  document.getElementById('channelSubmitBtn').textContent = 'Add Channel';
+  document.getElementById('channelCancelBtn').classList.add('hidden');
+  document.getElementById('chName').value = '';
+  document.getElementById('chHost').value = '127.0.0.1';
+  document.getElementById('chPort').value = 11154;
+  document.getElementById('chMount').value = '/live';
+  showTab('streams', document.querySelector('.tab'));
+}
+
+async function saveChannel() {
+  const ch = {
+    name: document.getElementById('chName').value.trim() || 'New Stream',
+    host: document.getElementById('chHost').value.trim() || '127.0.0.1',
+    port: parseInt(document.getElementById('chPort').value, 10) || 11154,
+    mountPath: document.getElementById('chMount').value.trim() || '/stream',
+    enabled: true
+  };
+  if (editingChannelId) {
+    ch.id = editingChannelId;
+    await api('/streams/manage', { method: 'POST', body: JSON.stringify({ action: 'edit', id: editingChannelId, channel: ch }) });
+    cancelEdit();
+  } else {
+    await api('/streams/manage', { method: 'POST', body: JSON.stringify({ action: 'add', channel: ch }) });
+    showTab('streams', document.querySelector('.tab'));
+  }
+  await loadStreams();
+}
+
+async function deleteChannel(id) {
+  await api('/streams/manage', { method: 'POST', body: JSON.stringify({ action: 'delete', id }) });
+  await loadStreams();
+}
+
+async function loadAudit() {
+  const data = await api('/audit');
+  const tbody = document.getElementById('auditBody');
+  tbody.replaceChildren();
+  for (const l of data.logs) {
+    const tr = document.createElement('tr');
+    const cells = [
+      new Date(l.timestamp).toLocaleString(),
+      l.category ?? '',
+      l.channelName ?? '',
+      l.action ?? '',
+      l.details ?? ''
+    ];
+    for (const text of cells) {
+      const td = document.createElement('td');
+      td.textContent = String(text);
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+}
+
+function showTab(name, btn) {
+  document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  ['streams', 'add', 'audit'].forEach(t => {
+    document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
+  });
+  if (name === 'audit') loadAudit();
+}
+
+if (token) enterApp();
+</script>
+</body>
+</html>

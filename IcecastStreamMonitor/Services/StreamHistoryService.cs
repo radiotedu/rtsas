@@ -47,7 +47,7 @@ public class StreamHistoryService
 
             var snapshot = new StreamSnapshotLog
             {
-                Timestamp = DateTime.Now,
+                Timestamp = DateTime.UtcNow,
                 ChannelId = channelId,
                 IsOnline = status.IsOnline,
                 Listeners = status.ConcurrentListeners,
@@ -115,7 +115,7 @@ public class StreamHistoryService
 
     private static void PruneOldLogs(List<StreamSnapshotLog> list)
     {
-        var cutoff = DateTime.Now.AddHours(-24);
+        var cutoff = DateTime.UtcNow.AddHours(-24);
         list.RemoveAll(l => l.Timestamp < cutoff);
     }
 
@@ -125,16 +125,26 @@ public class StreamHistoryService
         {
             lock (_lock)
             {
+                var dir = Path.GetDirectoryName(_storagePath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
                 var dict = new Dictionary<string, List<StreamSnapshotLog>>();
                 foreach (var (k, v) in _history)
                 {
                     dict[k.ToString()] = v;
                 }
                 var json = JsonSerializer.Serialize(dict, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(_storagePath, json);
+                var tempPath = _storagePath + ".tmp";
+                File.WriteAllText(tempPath, json);
+                File.Move(tempPath, _storagePath, overwrite: true);
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[StreamHistoryService] Failed to save history: {ex.Message}");
+        }
     }
 
     private void LoadHistory()
@@ -158,6 +168,9 @@ public class StreamHistoryService
                 }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[StreamHistoryService] Failed to load history: {ex.Message}");
+        }
     }
 }

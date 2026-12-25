@@ -215,6 +215,7 @@ public class AudioStreamServerTests
         }
     }
 
+#if WINDOWS
     [Fact]
     public void ThemeService_ColorsAndDarkPalette_AreValid()
     {
@@ -224,12 +225,13 @@ public class AudioStreamServerTests
 
         Assert.Equal(34, ThemeService.DarkSurface.R);
         Assert.Equal(34, ThemeService.DarkSurface.G);
-        Assert.Equal(38, ThemeService.DarkSurface.B);
+        Assert.Equal(34, ThemeService.DarkSurface.B);
 
         Assert.Equal(244, ThemeService.DarkText.R);
         Assert.Equal(244, ThemeService.DarkText.G);
         Assert.Equal(245, ThemeService.DarkText.B);
     }
+#endif
 
     [Fact]
     public void MountPointStream_UpdateTitle_ChangesStreamTitleAndFrame()

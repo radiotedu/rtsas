@@ -1,0 +1,80 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "IcecastStreamMonitor/Services/StreamMonitorService.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "streammonitorservice-rs",
+  "exports": [
+    {
+      "name": "ParseIcecastListenersXml",
+      "file": "IcecastStreamMonitor/Services/StreamMonitorService.cs",
+      "line": 713,
+      "params": [
+        {
+          "name": "xmlOrHtml",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "({ Id: int; IpAddress: string; UserAgent: string; ConnectedSeconds: int; BytesSent: int; Location: string })[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "List<ListenerInfo>",
+      "prototype": "IcecastStreamMonitor.Services.StreamMonitorService.ParseIcecastListenersXml(string xmlOrHtml)"
+    },
+    {
+      "name": "ParseShoutcastListenersXml",
+      "file": "IcecastStreamMonitor/Services/StreamMonitorService.cs",
+      "line": 767,
+      "params": [
+        {
+          "name": "xml",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "({ Id: int; IpAddress: string; UserAgent: string; ConnectedSeconds: int; BytesSent: int; Location: string })[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "List<ListenerInfo>",
+      "prototype": "IcecastStreamMonitor.Services.StreamMonitorService.ParseShoutcastListenersXml(string xml)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "ParseIcecastJson",
+      "file": "IcecastStreamMonitor/Services/StreamMonitorService.cs",
+      "line": 212,
+      "reason": "uses the type `Guid`"
+    },
+    {
+      "name": "ParseIcecastAdminXml",
+      "file": "IcecastStreamMonitor/Services/StreamMonitorService.cs",
+      "line": 296,
+      "reason": "uses the type `Guid`"
+    },
+    {
+      "name": "ParseShoutcastV2Json",
+      "file": "IcecastStreamMonitor/Services/StreamMonitorService.cs",
+      "line": 380,
+      "reason": "uses the type `Guid`"
+    },
+    {
+      "name": "ParseShoutcastV1Html",
+      "file": "IcecastStreamMonitor/Services/StreamMonitorService.cs",
+      "line": 454,
+      "reason": "uses the type `Guid`"
+    }
+  ],
+  "end_state": "bindings"
+}

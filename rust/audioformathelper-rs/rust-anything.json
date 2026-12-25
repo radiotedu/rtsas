@@ -1,0 +1,84 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "IcecastStreamMonitor/Services/AudioFormatHelper.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "audioformathelper-rs",
+  "exports": [
+    {
+      "name": "NormalizeAudioFormat",
+      "file": "IcecastStreamMonitor/Services/AudioFormatHelper.cs",
+      "line": 7,
+      "params": [
+        {
+          "name": "mimeType",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "audioInfo",
+          "ts_type": "string | undefined",
+          "optional": true,
+          "rest": false,
+          "default": "null",
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "IcecastStreamMonitor.Services.AudioFormatHelper.NormalizeAudioFormat(string? mimeType, string? audioInfo)"
+    },
+    {
+      "name": "ParseAudioInfo",
+      "file": "IcecastStreamMonitor/Services/AudioFormatHelper.cs",
+      "line": 46,
+      "params": [
+        {
+          "name": "audioInfo",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(int bitrate, int samplerate, int channels)",
+      "prototype": "IcecastStreamMonitor.Services.AudioFormatHelper.ParseAudioInfo(string? audioInfo)"
+    },
+    {
+      "name": "ParseBitrateString",
+      "file": "IcecastStreamMonitor/Services/AudioFormatHelper.cs",
+      "line": 82,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int",
+      "prototype": "IcecastStreamMonitor.Services.AudioFormatHelper.ParseBitrateString(string? raw)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "bindings"
+}

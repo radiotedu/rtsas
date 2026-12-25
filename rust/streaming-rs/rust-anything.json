@@ -1,0 +1,55 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "IcecastStreamMonitor/Services/Streaming/",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "streaming-rs",
+  "exports": [
+    {
+      "name": "CreateMetadataFrame",
+      "file": "IcecastStreamMonitor/Services/Streaming/IcyMetadataInjector.cs",
+      "line": 16,
+      "params": [
+        {
+          "name": "streamTitle",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "streamUrl",
+          "ts_type": "string | undefined",
+          "optional": true,
+          "rest": false,
+          "default": "null",
+          "native_type": "string?"
+        }
+      ],
+      "returns": "int[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "byte[]",
+      "prototype": "IcecastStreamMonitor.Services.Streaming.IcyMetadataInjector.CreateMetadataFrame(string streamTitle, string? streamUrl)"
+    },
+    {
+      "name": "CreateEmptyMetadataFrame",
+      "file": "IcecastStreamMonitor/Services/Streaming/IcyMetadataInjector.cs",
+      "line": 54,
+      "params": [],
+      "returns": "int[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "byte[]",
+      "prototype": "IcecastStreamMonitor.Services.Streaming.IcyMetadataInjector.CreateEmptyMetadataFrame()"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "bindings"
+}

@@ -26,3 +26,11 @@ $RECYCLE.BIN/
 *.tmp
 *.temp
 config.json.tmp
+.DS_Store
+
+## Rust Build Outputs
+target/
+
+## Local Tooling Artifacts
+.local/
+Library/

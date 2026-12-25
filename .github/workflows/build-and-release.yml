@@ -2,56 +2,198 @@ name: Build and Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build:
-    runs-on: windows-latest
+  rust-check:
+    runs-on: ubuntu-latest
 
     steps:
-    - name: Checkout Code
-      uses: actions/checkout@v4
+      - name: Checkout Code
+        uses: actions/checkout@v4
 
-    - name: Setup .NET SDK
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: '10.0.x'
+      - name: Setup Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
 
-    - name: Restore Dependencies
-      run: dotnet restore IcecastStreamMonitor.slnx
+      - name: Clippy and Test All Rust Crates
+        run: |
+          set -euo pipefail
+          crates=(
+            "rust/rtsas"
+            "rust/audioformathelper-rs"
+            "rust/securityhelper-rs"
+            "rust/services-tinyiceconfigimporter-rs"
+            "rust/streaming-rs"
+            "rust/streammonitorservice-rs"
+            "rust/updateservice-rs"
+          )
+          for dir in "${crates[@]}"; do
+            echo "=== Checking $dir ==="
+            cargo clippy --manifest-path "$dir/Cargo.toml" --all-targets -- -D warnings
+            cargo test --manifest-path "$dir/Cargo.toml"
+          done
 
-    - name: Run Unit Tests
-      run: dotnet test IcecastStreamMonitor.slnx --configuration Release --no-restore
+      - name: Build Standalone Rust Server (Linux Release)
+        run: cargo build --manifest-path rust/rtsas/Cargo.toml --release
 
-    - name: Publish Standalone Executables
-      run: |
-        dotnet publish IcecastStreamMonitor/IcecastStreamMonitor.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./single-publish/main
-        dotnet publish IcecastStreamMonitor.RemoteControl/IcecastStreamMonitor.RemoteControl.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./single-publish/remote
-        dotnet publish IcecastStreamMonitor.Installer/IcecastStreamMonitor.Installer.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./single-publish/installer
+  windows-build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
 
-    - name: Package Release Assets
-      run: |
-        $tag = "${{ github.ref_name }}"
-        if (-not $tag -or $tag -eq "") { $tag = "v1.0.1" }
-        Copy-Item -Path ./single-publish/installer/IcecastStreamMonitor.Installer.exe -Destination "./RTSAS-Setup-Installer-$tag.exe"
-        Copy-Item -Path ./single-publish/remote/IcecastStreamMonitor.RemoteControl.exe -Destination "./RTSAS-RemoteControl-$tag.exe"
-        Compress-Archive -Path ./single-publish/installer/IcecastStreamMonitor.Installer.exe,./single-publish/main/IcecastStreamMonitor.exe,./single-publish/remote/IcecastStreamMonitor.RemoteControl.exe -DestinationPath "./RTSAS-Full-Package-$tag.zip"
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
 
-    - name: Create GitHub Release
-      uses: softprops/action-gh-release@v2
-      if: startsWith(github.ref, 'refs/tags/')
-      with:
-        files: |
-          ./RTSAS-Setup-Installer-*.exe
-          ./RTSAS-RemoteControl-*.exe
-          ./RTSAS-Full-Package-*.zip
-        draft: false
-        prerelease: false
-        generate_release_notes: true
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Setup Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build and Test Rust FFI Bridge Libraries
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $crates = @(
+            'audioformathelper-rs',
+            'securityhelper-rs',
+            'services-tinyiceconfigimporter-rs',
+            'streaming-rs',
+            'streammonitorservice-rs',
+            'updateservice-rs'
+          )
+          foreach ($crate in $crates) {
+            $manifest = "rust/$crate/Cargo.toml"
+            $lib = $crate -replace '-', '_'
+            Write-Host "=== Building and testing $crate ==="
+            cargo test --manifest-path $manifest
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            cargo build --manifest-path $manifest --release
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            $srcDll = "rust/$crate/target/release/$lib.dll"
+            $dstDll = "rust/$crate/cs/$lib.dll"
+            Copy-Item -Path $srcDll -Destination $dstDll -Force
+            if (-not (Test-Path $dstDll)) {
+              throw "Expected native DLL not found at $dstDll"
+            }
+          }
+
+      - name: Build and Test Standalone Rust Server (Windows)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo test --manifest-path rust/rtsas/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --manifest-path rust/rtsas/Cargo.toml --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore Dependencies
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet restore IcecastStreamMonitor.slnx
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run .NET Unit Tests
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet test IcecastStreamMonitor.slnx --configuration Release --no-restore
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publish Standalone Executables
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet publish IcecastStreamMonitor/IcecastStreamMonitor.csproj -f net10.0-windows -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -o ./single-publish/main
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          dotnet publish IcecastStreamMonitor.RemoteControl/IcecastStreamMonitor.RemoteControl.csproj -f net10.0-windows -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./single-publish/remote
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          dotnet publish IcecastStreamMonitor.Installer/IcecastStreamMonitor.Installer.csproj -f net10.0-windows -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -o ./single-publish/installer
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify Published Outputs
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $expectedOutputs = @(
+            './single-publish/main/IcecastStreamMonitor.exe',
+            './single-publish/remote/IcecastStreamMonitor.RemoteControl.exe',
+            './single-publish/installer/IcecastStreamMonitor.Installer.exe',
+            './rust/rtsas/target/release/rtsas.exe'
+          )
+          foreach ($path in $expectedOutputs) {
+            if (-not (Test-Path $path)) {
+              throw "Missing published artifact: $path"
+            }
+          }
+
+          $looseMainDlls = Get-ChildItem -Path './single-publish/main' -Filter '*_rs.dll' -File
+          if ($looseMainDlls.Count -gt 0) {
+            throw "Loose native DLLs found in ./single-publish/main: $($looseMainDlls.Name -join ', ')"
+          }
+
+          $looseInstallerDlls = Get-ChildItem -Path './single-publish/installer' -Filter '*_rs.dll' -File
+          if ($looseInstallerDlls.Count -gt 0) {
+            throw "Loose native DLLs found in ./single-publish/installer: $($looseInstallerDlls.Name -join ', ')"
+          }
+
+      - name: Package Release Assets
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path './release-assets' -Force | Out-Null
+          $ref = "${{ github.ref }}"
+          if ($ref.StartsWith('refs/tags/')) {
+            $tag = "${{ github.ref_name }}"
+          } else {
+            $tag = "dev-" + "${{ github.sha }}".Substring(0, 7)
+          }
+
+          Copy-Item -Path ./single-publish/installer/IcecastStreamMonitor.Installer.exe -Destination "./release-assets/RTSAS-Setup-Installer-$tag.exe"
+          Copy-Item -Path ./single-publish/remote/IcecastStreamMonitor.RemoteControl.exe -Destination "./release-assets/RTSAS-RemoteControl-$tag.exe"
+          Copy-Item -Path ./rust/rtsas/target/release/rtsas.exe -Destination "./release-assets/RTSAS-Server-Rust-$tag-win-x64.exe"
+          Compress-Archive -Path ./single-publish/installer/IcecastStreamMonitor.Installer.exe,./single-publish/main/IcecastStreamMonitor.exe,./single-publish/remote/IcecastStreamMonitor.RemoteControl.exe,./rust/rtsas/target/release/rtsas.exe -DestinationPath "./release-assets/RTSAS-Full-Package-$tag.zip" -Force
+
+      - name: Upload Release Artifacts
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: ./release-assets/*
+
+  release:
+    runs-on: ubuntu-latest
+    needs: [rust-check, windows-build]
+    if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download Release Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: ./release-assets
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ./release-assets/*
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
